@@ -1,5 +1,5 @@
 use super::{FilterResult, ProxyCtx, ProxyFilter};
-use crate::acme::{http01_token_path, HTTP01_CHALLENGE_PREFIX};
+use crate::acme::{HTTP01_CHALLENGE_PREFIX, http01_token_path};
 use crate::constants;
 use async_trait::async_trait;
 use bytes::Bytes;

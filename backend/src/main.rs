@@ -11,8 +11,8 @@ mod state;
 mod stream_manager;
 mod tls_manager;
 
-use crate::proxy::connection_filter::IpBlockConnectionFilter;
 use crate::proxy::DynamicProxy;
+use crate::proxy::connection_filter::IpBlockConnectionFilter;
 use crate::state::AppState;
 use crate::stream_manager::StreamManager;
 use crate::tls_manager::SharedCertManager;
@@ -22,15 +22,13 @@ use std::sync::Arc;
 
 fn main() -> Result<(), Box<dyn std::error::Error>> {
     // 0. 작업 디렉토리 자동 보정 (backend 폴더에서 실행 시 상위로 이동)
-    if let Ok(cwd) = std::env::current_dir() {
-        if cwd.ends_with("backend") {
-            if let Err(e) = std::env::set_current_dir("..") {
-                eprintln!("Warning: Failed to change directory to project root: {}", e);
-            } else {
-                eprintln!(
-                    "Note: Changed working directory to project root to locate data and logs"
-                );
-            }
+    if let Ok(cwd) = std::env::current_dir()
+        && cwd.ends_with("backend")
+    {
+        if let Err(e) = std::env::set_current_dir("..") {
+            eprintln!("Warning: Failed to change directory to project root: {}", e);
+        } else {
+            eprintln!("Note: Changed working directory to project root to locate data and logs");
         }
     }
 

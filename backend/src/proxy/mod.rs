@@ -250,18 +250,18 @@ impl ProxyHttp for DynamicProxy {
         _end_of_stream: bool,
         ctx: &mut Self::CTX,
     ) -> Result<()> {
-        if let Some(max_request_body_bytes) = ctx.effective_max_request_body_bytes {
-            if request_body_limit_exceeded(session.body_bytes_read(), max_request_body_bytes) {
-                tracing::warn!(
-                    "Rejecting request body for host {}: body exceeded max_request_body_bytes={}",
-                    ctx.host,
-                    max_request_body_bytes
-                );
-                return Err(Error::explain(
-                    ErrorType::HTTPStatus(constants::http::PAYLOAD_TOO_LARGE),
-                    "Request body exceeds configured maximum size",
-                ));
-            }
+        if let Some(max_request_body_bytes) = ctx.effective_max_request_body_bytes
+            && request_body_limit_exceeded(session.body_bytes_read(), max_request_body_bytes)
+        {
+            tracing::warn!(
+                "Rejecting request body for host {}: body exceeded max_request_body_bytes={}",
+                ctx.host,
+                max_request_body_bytes
+            );
+            return Err(Error::explain(
+                ErrorType::HTTPStatus(constants::http::PAYLOAD_TOO_LARGE),
+                "Request body exceeds configured maximum size",
+            ));
         }
 
         Ok(())
@@ -274,35 +274,35 @@ impl ProxyHttp for DynamicProxy {
         upstream_request: &mut RequestHeader,
         ctx: &mut Self::CTX,
     ) -> Result<()> {
-        if let Some(loc) = &ctx.matched_location {
-            if loc.rewrite {
-                let original_path = session.req_header().uri.path().to_string();
-                if original_path.starts_with(&loc.path) {
-                    let rewritten_path = if original_path.len() == loc.path.len() {
-                        "/".to_string()
+        if let Some(loc) = &ctx.matched_location
+            && loc.rewrite
+        {
+            let original_path = session.req_header().uri.path().to_string();
+            if original_path.starts_with(&loc.path) {
+                let rewritten_path = if original_path.len() == loc.path.len() {
+                    "/".to_string()
+                } else {
+                    let suffix = &original_path[loc.path.len()..];
+                    if suffix.starts_with('/') {
+                        suffix.to_string()
                     } else {
-                        let suffix = &original_path[loc.path.len()..];
-                        if suffix.starts_with('/') {
-                            suffix.to_string()
-                        } else {
-                            format!("/{}", suffix)
-                        }
-                    };
+                        format!("/{}", suffix)
+                    }
+                };
 
-                    let new_uri = if let Some(query) = session.req_header().uri.query() {
-                        format!("{}?{}", rewritten_path, query)
-                    } else {
-                        rewritten_path.clone()
-                    };
+                let new_uri = if let Some(query) = session.req_header().uri.query() {
+                    format!("{}?{}", rewritten_path, query)
+                } else {
+                    rewritten_path.clone()
+                };
 
-                    upstream_request.set_uri(new_uri.parse().map_err(|e| {
-                        Error::explain(
-                            ErrorType::InternalError,
-                            format!("Failed to parse URI: {}", e),
-                        )
-                    })?);
-                    tracing::info!("🔄 Rewrote path: {} -> {}", original_path, rewritten_path);
-                }
+                upstream_request.set_uri(new_uri.parse().map_err(|e| {
+                    Error::explain(
+                        ErrorType::InternalError,
+                        format!("Failed to parse URI: {}", e),
+                    )
+                })?);
+                tracing::info!("🔄 Rewrote path: {} -> {}", original_path, rewritten_path);
             }
         }
 
@@ -310,18 +310,18 @@ impl ProxyHttp for DynamicProxy {
         if let Some(host_config) = &ctx.host_config {
             let headers = self.state.get_headers(host_config.id);
             for h in headers {
-                if h.target == "request" {
-                    if let Ok(header_name) = HeaderName::from_bytes(h.name.as_bytes()) {
-                        let _ = upstream_request.remove_header(&header_name);
-                        upstream_request
-                            .insert_header(header_name, &h.value)
-                            .map_err(|e| {
-                                Error::explain(
-                                    ErrorType::InternalError,
-                                    format!("Failed to insert request header: {}", e),
-                                )
-                            })?;
-                    }
+                if h.target == "request"
+                    && let Ok(header_name) = HeaderName::from_bytes(h.name.as_bytes())
+                {
+                    let _ = upstream_request.remove_header(&header_name);
+                    upstream_request
+                        .insert_header(header_name, &h.value)
+                        .map_err(|e| {
+                            Error::explain(
+                                ErrorType::InternalError,
+                                format!("Failed to insert request header: {}", e),
+                            )
+                        })?;
                 }
             }
         }
@@ -339,18 +339,18 @@ impl ProxyHttp for DynamicProxy {
         if let Some(host_config) = &ctx.host_config {
             let headers = self.state.get_headers(host_config.id);
             for h in headers {
-                if h.target == "response" {
-                    if let Ok(header_name) = HeaderName::from_bytes(h.name.as_bytes()) {
-                        let _ = upstream_response.remove_header(&header_name);
-                        upstream_response
-                            .insert_header(header_name, &h.value)
-                            .map_err(|e| {
-                                Error::explain(
-                                    ErrorType::InternalError,
-                                    format!("Failed to insert response header: {}", e),
-                                )
-                            })?;
-                    }
+                if h.target == "response"
+                    && let Ok(header_name) = HeaderName::from_bytes(h.name.as_bytes())
+                {
+                    let _ = upstream_response.remove_header(&header_name);
+                    upstream_response
+                        .insert_header(header_name, &h.value)
+                        .map_err(|e| {
+                            Error::explain(
+                                ErrorType::InternalError,
+                                format!("Failed to insert response header: {}", e),
+                            )
+                        })?;
                 }
             }
         }

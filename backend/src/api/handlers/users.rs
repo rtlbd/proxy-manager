@@ -1,6 +1,6 @@
 use crate::api::{
-    types::{ChangePasswordReq, CreateUserReq, UpdateUserReq, UserRes},
     ApiState,
+    types::{ChangePasswordReq, CreateUserReq, UpdateUserReq, UserRes},
 };
 use crate::auth::{self, Claims};
 use crate::db;

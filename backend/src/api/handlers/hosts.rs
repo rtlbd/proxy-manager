@@ -1,10 +1,9 @@
 use crate::api::{
-    sync_state,
+    ApiState, sync_state,
     types::{
         CreateHeaderReq, CreateHostReq, CreateLocationReq, DeleteLocationQuery, HeaderRes, HostRes,
         LocationRes,
     },
-    ApiState,
 };
 use crate::auth::Claims;
 use crate::db;
@@ -220,7 +219,17 @@ pub async fn add_location(
 
     let details = format!(
         "host={}, path={}, target={}, scheme={}, rewrite={}, verify_ssl={}, upstream_sni={:?}, connection_timeout_ms={:?}, read_timeout_ms={:?}, write_timeout_ms={:?}, max_request_body_bytes={:?}",
-        domain, payload.path, payload.target, scheme, rewrite, verify_ssl, payload.upstream_sni, connection_timeout_ms, read_timeout_ms, write_timeout_ms, max_request_body_bytes
+        domain,
+        payload.path,
+        payload.target,
+        scheme,
+        rewrite,
+        verify_ssl,
+        payload.upstream_sni,
+        connection_timeout_ms,
+        read_timeout_ms,
+        write_timeout_ms,
+        max_request_body_bytes
     );
     let _ = db::insert_audit_log(
         &state.db_pool,

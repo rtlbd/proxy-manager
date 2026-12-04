@@ -1,7 +1,7 @@
 use crate::acme::AcmeManager;
 use crate::api::{
-    types::{CertRes, CreateCertReq, CreateDnsProviderReq, DnsProviderRes},
     ApiState,
+    types::{CertRes, CreateCertReq, CreateDnsProviderReq, DnsProviderRes},
 };
 use crate::auth::Claims;
 use crate::db;
@@ -99,10 +99,10 @@ pub async fn upload_cert(
             if let Ok(bytes) = field.bytes().await {
                 cert_data = Some(bytes);
             }
-        } else if name == "key" {
-            if let Ok(bytes) = field.bytes().await {
-                key_data = Some(bytes);
-            }
+        } else if name == "key"
+            && let Ok(bytes) = field.bytes().await
+        {
+            key_data = Some(bytes);
         }
     }
 

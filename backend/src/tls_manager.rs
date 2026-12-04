@@ -57,7 +57,7 @@ fn ensure_default_cert(cert_path: &str, key_path: &str) -> Result<(), Box<dyn st
     x509.set_pubkey(&pkey)?;
 
     let not_before = Asn1Time::days_from_now(0)?;
-    let not_after = Asn1Time::days_from_now(constants::cert::VALIDITY_DAYS as u32)?; // 10년 유효
+    let not_after = Asn1Time::days_from_now(constants::cert::VALIDITY_DAYS)?; // 10년 유효
     x509.set_not_before(&not_before)?;
     x509.set_not_after(&not_after)?;
 
@@ -125,32 +125,31 @@ impl DynamicCertManager {
             let entry = entry?;
             let path = entry.path();
 
-            if let Some(ext) = path.extension() {
-                if ext == "crt" {
-                    if let Some(stem) = path.file_stem() {
-                        let domain = stem.to_string_lossy().to_string();
+            if let Some(ext) = path.extension()
+                && ext == "crt"
+                && let Some(stem) = path.file_stem()
+            {
+                let domain = stem.to_string_lossy().to_string();
 
-                        // default 인증서는 스킵
-                        if domain == "default" {
-                            continue;
+                // default 인증서는 스킵
+                if domain == "default" {
+                    continue;
+                }
+
+                let key_path = cert_path.join(format!("{}.key", domain));
+
+                if key_path.exists() {
+                    match (fs::read(&path), fs::read(&key_path)) {
+                        (Ok(cert_pem), Ok(key_pem)) => {
+                            cache.insert(domain.clone(), CertKeyPair { cert_pem, key_pem });
+                            tracing::info!("🔐 Loaded certificate for: {}", domain);
+                            count += 1;
                         }
-
-                        let key_path = cert_path.join(format!("{}.key", domain));
-
-                        if key_path.exists() {
-                            match (fs::read(&path), fs::read(&key_path)) {
-                                (Ok(cert_pem), Ok(key_pem)) => {
-                                    cache.insert(domain.clone(), CertKeyPair { cert_pem, key_pem });
-                                    tracing::info!("🔐 Loaded certificate for: {}", domain);
-                                    count += 1;
-                                }
-                                (Err(e), _) => {
-                                    tracing::warn!("⚠️ Failed to load cert for {}: {}", domain, e);
-                                }
-                                (_, Err(e)) => {
-                                    tracing::warn!("⚠️ Failed to load key for {}: {}", domain, e);
-                                }
-                            }
+                        (Err(e), _) => {
+                            tracing::warn!("⚠️ Failed to load cert for {}: {}", domain, e);
+                        }
+                        (_, Err(e)) => {
+                            tracing::warn!("⚠️ Failed to load key for {}: {}", domain, e);
                         }
                     }
                 }
@@ -177,25 +176,24 @@ impl DynamicCertManager {
 
         if tokio_fs::try_exists(&cert_path).await.unwrap_or(false)
             && tokio_fs::try_exists(&key_path).await.unwrap_or(false)
-        {
-            if let (Ok(cert_pem), Ok(key_pem)) = (
+            && let (Ok(cert_pem), Ok(key_pem)) = (
                 tokio_fs::read(&cert_path).await,
                 tokio_fs::read(&key_path).await,
-            ) {
-                let pair = CertKeyPair {
-                    cert_pem: cert_pem.clone(),
-                    key_pem: key_pem.clone(),
-                };
+            )
+        {
+            let pair = CertKeyPair {
+                cert_pem: cert_pem.clone(),
+                key_pem: key_pem.clone(),
+            };
 
-                // 캐시에 저장
-                {
-                    let mut cache = self.cert_cache.write();
-                    cache.insert(domain.to_string(), CertKeyPair { cert_pem, key_pem });
-                }
-
-                tracing::info!("🔐 Dynamically loaded certificate for: {}", domain);
-                return pair;
+            // 캐시에 저장
+            {
+                let mut cache = self.cert_cache.write();
+                cache.insert(domain.to_string(), CertKeyPair { cert_pem, key_pem });
             }
+
+            tracing::info!("🔐 Dynamically loaded certificate for: {}", domain);
+            return pair;
         }
 
         // 3. 와일드카드 인증서 검색 (예: *.example.com)
@@ -214,28 +212,27 @@ impl DynamicCertManager {
 
             if tokio_fs::try_exists(&cert_path).await.unwrap_or(false)
                 && tokio_fs::try_exists(&key_path).await.unwrap_or(false)
-            {
-                if let (Ok(cert_pem), Ok(key_pem)) = (
+                && let (Ok(cert_pem), Ok(key_pem)) = (
                     tokio_fs::read(&cert_path).await,
                     tokio_fs::read(&key_path).await,
-                ) {
-                    let pair = CertKeyPair {
-                        cert_pem: cert_pem.clone(),
-                        key_pem: key_pem.clone(),
-                    };
+                )
+            {
+                let pair = CertKeyPair {
+                    cert_pem: cert_pem.clone(),
+                    key_pem: key_pem.clone(),
+                };
 
-                    {
-                        let mut cache = self.cert_cache.write();
-                        cache.insert(wildcard.clone(), CertKeyPair { cert_pem, key_pem });
-                    }
-
-                    tracing::info!(
-                        "🔐 Loaded wildcard certificate for: {} -> {}",
-                        domain,
-                        wildcard
-                    );
-                    return pair;
+                {
+                    let mut cache = self.cert_cache.write();
+                    cache.insert(wildcard.clone(), CertKeyPair { cert_pem, key_pem });
                 }
+
+                tracing::info!(
+                    "🔐 Loaded wildcard certificate for: {} -> {}",
+                    domain,
+                    wildcard
+                );
+                return pair;
             }
         }
 

@@ -164,8 +164,8 @@ impl ConfigLoader {
 mod tests {
     use super::*;
     use sqlx::{
-        sqlite::{SqliteConnectOptions, SqlitePoolOptions},
         Row,
+        sqlite::{SqliteConnectOptions, SqlitePoolOptions},
     };
     use std::str::FromStr;
     use tempfile::tempdir;

@@ -105,7 +105,9 @@ impl AcmeManager {
                 "route53" => {
                     cmd.arg("--dns-route53")
                         .env("AWS_SHARED_CREDENTIALS_FILE", &temp_path); // Use env var for Route53
-                    tracing::warn!("⚠️ Route53: AWS credentials loaded from temp file via environment variable. Ensure file content is in AWS credentials format.");
+                    tracing::warn!(
+                        "⚠️ Route53: AWS credentials loaded from temp file via environment variable. Ensure file content is in AWS credentials format."
+                    );
                 }
                 "digitalocean" => {
                     cmd.arg("--dns-digitalocean")
@@ -204,12 +206,12 @@ impl AcmeManager {
 
         // 6. Update Database with Expiration Date
         let cert_content = fs::read(&local_cert_path).await?;
-        if let Ok((_, pem)) = x509_parser::pem::parse_x509_pem(&cert_content) {
-            if let Ok(cert) = pem.parse_x509() {
-                let expires_at = cert.validity().not_after.timestamp();
-                db::upsert_cert(&self.db_pool, domain, expires_at, provider_id).await?;
-                tracing::info!("📅 Certificate expiration updated in DB: {}", expires_at);
-            }
+        if let Ok((_, pem)) = x509_parser::pem::parse_x509_pem(&cert_content)
+            && let Ok(cert) = pem.parse_x509()
+        {
+            let expires_at = cert.validity().not_after.timestamp();
+            db::upsert_cert(&self.db_pool, domain, expires_at, provider_id).await?;
+            tracing::info!("📅 Certificate expiration updated in DB: {}", expires_at);
         }
 
         Ok(())
@@ -218,7 +220,7 @@ impl AcmeManager {
 
 #[cfg(test)]
 mod tests {
-    use super::{http01_token_path, is_valid_http01_token, HTTP01_WEBROOT};
+    use super::{HTTP01_WEBROOT, http01_token_path, is_valid_http01_token};
     use std::path::Path;
 
     #[test]

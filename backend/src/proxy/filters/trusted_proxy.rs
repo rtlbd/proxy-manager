@@ -58,17 +58,16 @@ pub fn forwarded_proto_is_https(session: &Session) -> bool {
 }
 
 pub fn effective_client_ip(session: &Session) -> Option<IpAddr> {
-    if is_trusted_proxy_hop(session) {
-        if let Some(forwarded_for) = session
+    if is_trusted_proxy_hop(session)
+        && let Some(forwarded_for) = session
             .req_header()
             .headers
             .get("x-forwarded-for")
             .and_then(|v| v.to_str().ok())
-        {
-            for candidate in forwarded_for.split(',').map(str::trim) {
-                if let Ok(ip) = candidate.parse::<IpAddr>() {
-                    return Some(ip);
-                }
+    {
+        for candidate in forwarded_for.split(',').map(str::trim) {
+            if let Ok(ip) = candidate.parse::<IpAddr>() {
+                return Some(ip);
             }
         }
     }

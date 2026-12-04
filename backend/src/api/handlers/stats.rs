@@ -1,8 +1,8 @@
 use crate::api::{
+    ApiState,
     types::{
         AuditLogQuery, AuditLogRes, ErrorPageReq, HistoryStatsQuery, LogsQuery, RealtimeStatsRes,
     },
-    ApiState,
 };
 use crate::auth::Claims;
 use crate::db::{self, TrafficStatRow};
