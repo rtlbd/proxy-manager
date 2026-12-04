@@ -7,7 +7,7 @@ services:
     restart: unless-stopped
     ports:
       - "8080:8080"   # HTTP Proxy
-      - "81:81"       # Dashboard/API
+      - "2030:2030"   # Dashboard/API
       - "443:443"     # HTTPS Proxy
     volumes:
       - ./data:/app/data        # Persistence

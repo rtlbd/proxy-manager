@@ -25,7 +25,7 @@ Follow these instructions to set up a local development environment.
    cargo run
    ```
    The server will listen on:
-   - `0.0.0.0:81` for API/Dashboard.
+   - `0.0.0.0:2030` for API/Dashboard.
    - `0.0.0.0:8080` for HTTP Proxy.
    - `0.0.0.0:443` for HTTPS Proxy.
 
@@ -42,7 +42,7 @@ Follow these instructions to set up a local development environment.
    ```bash
    npm run dev
    ```
-4. Access the dashboard at `http://localhost:5173`. The Vite dev server is configured to proxy `/api` requests to `localhost:81`.
+4. Access the dashboard at `http://localhost:5173`. The Vite dev server is configured to proxy `/api` requests to `localhost:2030`.
 
 ## Testing
 ### Server Tests

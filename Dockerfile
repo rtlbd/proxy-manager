@@ -90,10 +90,10 @@ ENV RUST_LOG=info
 
 VOLUME ["/app/data", "/etc/letsencrypt"]
 
-# 8080: HTTP proxy, 443: HTTPS proxy, 81: dashboard/API
-EXPOSE 8080 443 81
+# 8080: HTTP proxy, 443: HTTPS proxy, 2030: dashboard/API
+EXPOSE 8080 443 2030
 
 HEALTHCHECK --interval=30s --timeout=5s --start-period=20s --retries=3 \
-    CMD wget -q -O /dev/null http://127.0.0.1:81/ || exit 1
+    CMD wget -q -O /dev/null http://127.0.0.1:2030/ || exit 1
 
 CMD ["/app/proxy-manager"]

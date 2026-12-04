@@ -39,7 +39,7 @@ For Let's Encrypt, you should also persist `/etc/letsencrypt`. Certbot stores AC
 
 ## Security
 1. **JWT Secret**: Always change the `JWT_SECRET` environment variable to a unique, random string.
-2. **Dashboard Port**: By default, the dashboard is on port 81. Consider restricting access to this port via a firewall or a VPN.
+2. **Dashboard Port**: By default, the dashboard is on port 2030. Consider restricting access to this port via a firewall or a VPN.
 3. **Running as Non-Root**: The Docker image is designed to run with necessary capabilities to bind to ports 80/443 without being full root where possible, but `network_mode: host` usually requires higher privileges.
 4. **Trusted Proxy Headers**: If proxy-manager is behind another reverse proxy/load balancer, set `PPM_TRUSTED_PROXY_IPS` (or `TRUSTED_PROXY_IPS`) to the IP addresses of the immediate upstream proxy hop. By default, only loopback (`127.0.0.1`, `::1`) is trusted for forwarded headers.
 5. **HTTP-01 Validation**: Let's Encrypt must be able to reach proxy-manager on external port 80. proxy-manager intercepts `/.well-known/acme-challenge/*` before normal host routing and HTTPS redirect handling.

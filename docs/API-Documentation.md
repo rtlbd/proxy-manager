@@ -1,9 +1,9 @@
 # API Documentation
 
-The proxy-manager provides a RESTful API on port 81. All requests (except login) require a JWT token in the `Authorization` header.
+The proxy-manager provides a RESTful API on port 2030. All requests (except login) require a JWT token in the `Authorization` header.
 
 ## Base URL
-`http://<your-server-ip>:81/api`
+`http://<your-server-ip>:2030/api`
 
 ## Authentication
 

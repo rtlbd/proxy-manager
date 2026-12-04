@@ -22,7 +22,7 @@ We use a single `Dockerfile` with multiple stages to produce a small Alpine Linu
 ### Stage 6: Runtime Image
 - Uses `alpine:3.25` with only `ca-certificates`, `python3` (for Certbot) and `tzdata`.
 - Copies the Certbot virtualenv (`certbot` is on `PATH`), the binary to `/app/proxy-manager`, and the web UI into `/app/static`.
-- Declares `/app/data` and `/etc/letsencrypt` as volumes, adds OCI labels, and a `HEALTHCHECK` against the dashboard on port 81.
+- Declares `/app/data` and `/etc/letsencrypt` as volumes, adds OCI labels, and a `HEALTHCHECK` against the dashboard on port 2030.
 
 The `.dockerignore` file keeps `target/`, `node_modules/`, `.git/` and local runtime data (`data/`, `letsencrypt/`, `logs/`, `.env`) out of the build context, so local databases and certificates are never copied into an image.
 

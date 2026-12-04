@@ -13,7 +13,7 @@ pub mod http {
 
 /// Network Configuration
 pub mod network {
-    pub const API_PORT_STR: &str = "0.0.0.0:81";
+    pub const API_PORT_STR: &str = "0.0.0.0:2030";
     pub const PROXY_PORT_STR: &str = "0.0.0.0:8080";
     pub const TLS_PORT_STR: &str = "0.0.0.0:443";
     pub const UDP_BUFFER_SIZE: usize = 65535;

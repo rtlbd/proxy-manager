@@ -68,7 +68,7 @@ services:
       - RUST_LOG=info
 ```
 
-> **Note**: We recommend `network_mode: host` for best performance and simplified port management. If you prefer bridge mode, ensure you map ports `80:8080`, `443:443`, and `81:81`.
+> **Note**: We recommend `network_mode: host` for best performance and simplified port management. If you prefer bridge mode, ensure you map ports `80:8080`, `443:443`, and `2030:2030`.
 >
 > For Let's Encrypt, keep both `./data:/app/data` and `./letsencrypt:/etc/letsencrypt` mounted. HTTP-01 validation reaches proxy-manager over host port 80, which the container forwards to the app's internal port 8080.
 
@@ -107,7 +107,7 @@ docker compose up -d
 
 ### 3. Access Dashboard
 
-Visit **http://localhost:81** (or your server IP) and log in:
+Visit **http://localhost:2030** (or your server IP) and log in:
 
 *   **Username:** `admin`
 *   **Password:** `changeme`
@@ -139,8 +139,8 @@ Want to contribute or build from source?
 ### Native Development
 You can run the Rust server and the web UI independently for faster iteration. Requires Rust 1.100+ and Node.js 22+.
 
-1.  **Server**: `cargo run` from the repository root (listens on 81, 8080 and 443)
-2.  **Web UI**: `cd web && npm install && npm run dev` (proxies `/api` to port 81)
+1.  **Server**: `cargo run` from the repository root (listens on 2030, 8080 and 443)
+2.  **Web UI**: `cd web && npm install && npm run dev` (proxies `/api` to port 2030)
 
 See the **[Development Setup](docs/Development-Setup.md)** guide for details.
 

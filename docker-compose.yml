@@ -7,7 +7,7 @@ services:
     ports:
       - "80:8080"   # HTTP proxy (the app listens on 8080)
       - "443:443"   # HTTPS proxy
-      - "81:81"     # Dashboard/API
+      - "2030:2030" # Dashboard/API
     volumes:
       - ./data:/app/data        # DB and Certs persistence
       - ./letsencrypt:/etc/letsencrypt

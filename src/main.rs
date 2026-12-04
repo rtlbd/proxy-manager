@@ -61,7 +61,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         let stream_manager = Arc::new(StreamManager::new(pool.clone()));
         stream_manager.reload_streams().await; // Initial load
 
-        // 4. Start the API server (port 81)
+        // 4. Start the API server (port 2030)
         let pool_for_api = pool.clone();
         let state_for_api = state_for_init.clone();
         let recorder_handle_for_api = recorder_handle.clone();
@@ -82,7 +82,10 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                         return;
                     }
                 };
-            tracing::info!("🎮 Control Plane (API) running on port 81");
+            tracing::info!(
+                "🎮 Control Plane (API) running on {}",
+                constants::network::API_PORT_STR
+            );
             if let Err(e) = axum::serve(listener, app).await {
                 tracing::error!("❌ API server stopped with error: {}", e);
             }
