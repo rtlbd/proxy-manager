@@ -1,6 +1,6 @@
 # proxy-manager Documentation
 
-![proxy-manager](https://github.com/user-attachments/assets/3c9ec9cd-02f6-4a96-85e8-c125adb628cb)
+<img width="180" src="images/logo.png" alt="proxy-manager logo" />
 
 **proxy-manager** is a high-performance reverse proxy manager built with Rust (Pingora) and React. It provides a simple yet powerful interface to manage your web services with ease.
 

@@ -29,7 +29,7 @@ import { ModeToggle } from "@/components/mode-toggle";
 import { UserNav } from "@/components/layout/UserNav";
 import { useCurrentUser, type User } from "@/hooks/useUsers";
 import { api } from "@/lib/api";
-import ppnIcon from '@/assets/ppnicon.png';
+import appLogo from '@/assets/logo.png';
 
 // Permission context
 interface AuthContextType {
@@ -170,7 +170,7 @@ function MainLayout({ onLogout }: { onLogout: () => void }) {
           <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
             <div className="flex items-center gap-3">
               <div className="p-2 rounded-lg">
-                <img src={ppnIcon} alt="App Icon" className="h-8 w-8" />
+                <img src={appLogo} alt="proxy-manager logo" className="h-8 w-8" />
               </div>
               <div>
                 <h1 className="text-2xl font-bold tracking-tight text-foreground">

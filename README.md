@@ -1,6 +1,6 @@
 <div align="center">
 
-<img width="180" height="180" src="https://github.com/user-attachments/assets/3c9ec9cd-02f6-4a96-85e8-c125adb628cb" alt="proxy-manager logo" />
+<img width="180" height="180" src="docs/images/logo.png" alt="proxy-manager logo" />
 
 # proxy-manager
 
@@ -28,10 +28,10 @@ Built on Cloudflare's [Pingora](https://github.com/cloudflare/pingora) and Rust.
 
 Unlike traditional proxies, proxy-manager supports **zero-downtime configuration reloading**, meaning your active connections are never dropped when you add hosts or change SSL settings.
 
-<img width="1302" height="724" alt="image" src="https://github.com/user-attachments/assets/aeb84f5a-5db8-4f8a-94cc-d355301907f4" />
-<img width="1301" height="707" alt="image" src="https://github.com/user-attachments/assets/62add77b-a909-4ffb-8102-3b57c2007c3b" />
-<img width="1289" height="637" alt="image" src="https://github.com/user-attachments/assets/9d0e3a07-f79a-4f45-9fe3-d97ae9867fef" />
-<img width="1301" height="538" alt="image" src="https://github.com/user-attachments/assets/a1dfd699-492f-4218-8a23-579e9fdb17aa" />
+<img width="1300" alt="proxy-manager dashboard" src="docs/images/dashboard.png" />
+<img width="1300" alt="Proxy hosts" src="docs/images/hosts.png" />
+<img width="1300" alt="L4 streams" src="docs/images/streams.png" />
+<img width="1300" alt="Access lists" src="docs/images/access-lists.png" />
 
 ## ✨ Features
 
@@ -143,18 +143,6 @@ You can run the Rust server and the web UI independently for faster iteration. R
 2.  **Web UI**: `cd web && npm install && npm run dev` (proxies `/api` to port 2030)
 
 See the **[Development Setup](docs/Development-Setup.md)** guide for details.
-
-## ❤️ Support the Project
-
-**Is proxy-manager saving you time?**
-
-This project is built with love, caffeine, and many sleepless nights. If you'd like to support the development, server costs, and new features, consider buying me a coffee! ☕️
-
-<div align="center">
-  <a href="https://www.buymeacoffee.com/dduldduck" target="_blank">
-    <img src="https://cdn.buymeacoffee.com/buttons/v2/default-yellow.png" alt="Buy Me A Coffee" width="180" />
-  </a>
-</div>
 
 ## 🤝 Contributing
 
