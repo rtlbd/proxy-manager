@@ -50,7 +50,21 @@ Unlike traditional proxies, proxy-manager supports **zero-downtime configuration
 
 The fastest way to get started is using **Docker Compose**.
 
-### 1. Create `docker-compose.yml`
+### 1. Create `.env`
+
+```bash
+curl -o .env https://raw.githubusercontent.com/rtlbd/proxy-manager/main/.env.example
+```
+
+Open `.env` and set at least:
+
+- `PROXY_MANAGER_ADMIN_USERNAME` / `PROXY_MANAGER_ADMIN_PASSWORD`: your dashboard login (used to create the first admin account)
+- `JWT_SECRET`: a long random string, e.g. from `openssl rand -hex 32`
+- `ACME_CONTACT_EMAIL`: your email for Let's Encrypt
+
+Every available setting is described in [`.env.example`](.env.example).
+
+### 2. Create `docker-compose.yml`
 
 ```yaml
 services:
@@ -59,13 +73,11 @@ services:
     container_name: proxy-manager
     restart: always
     network_mode: host # Recommended for performance & L4 streams
+    env_file: .env     # Admin login, JWT_SECRET and other settings
     volumes:
       - ./data:/app/data        # Database & Certs
       - ./letsencrypt:/etc/letsencrypt # Certbot account, renewal, and live cert state
       - ./logs:/app/logs        # Access Logs
-    environment:
-      - JWT_SECRET=changeme_in_production_please
-      - RUST_LOG=info
 ```
 
 > **Note**: We recommend `network_mode: host` for best performance and simplified port management. If you prefer bridge mode, ensure you map ports `80:8080`, `443:443`, and `2030:2030`.
@@ -99,20 +111,17 @@ Example:
 PROXY_MANAGER_TRUSTED_PROXY_IPS=127.0.0.1,10.0.0.10
 ```
 
-### 2. Start the Service
+### 3. Start the Service
 
 ```bash
 docker compose up -d
 ```
 
-### 3. Access Dashboard
+### 4. Access Dashboard
 
-Visit **http://localhost:2030** (or your server IP) and log in:
+Visit **http://localhost:2030** (or your server IP) and log in with the `PROXY_MANAGER_ADMIN_USERNAME` / `PROXY_MANAGER_ADMIN_PASSWORD` from your `.env`.
 
-*   **Username:** `admin`
-*   **Password:** `changeme`
-
-> ⚠️ **Important:** Please change your password immediately after logging in.
+> ⚠️ **Important:** If you did not set them, the default login is `admin` / `changeme`. Change the password immediately after logging in. The `.env` values only create the first admin account; later password changes are made in the dashboard.
 
 ## 📚 Documentation
 

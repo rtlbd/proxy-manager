@@ -12,12 +12,18 @@ use jsonwebtoken::{DecodingKey, EncodingKey, Header, Validation, decode, encode}
 use serde::{Deserialize, Serialize};
 use std::time::{SystemTime, UNIX_EPOCH};
 
-use std::env;
+/// Fallback JWT secret used when `JWT_SECRET` is not set. Not safe for production.
+const DEFAULT_JWT_SECRET: &str = "super_secret_key_change_me_in_production";
+
+/// Whether `JWT_SECRET` is set (non-empty).
+pub fn jwt_secret_configured() -> bool {
+    crate::config::env::plain("JWT_SECRET").is_some()
+}
 
 // Read the JWT secret from the environment
 fn get_jwt_secret() -> Vec<u8> {
-    env::var("JWT_SECRET")
-        .unwrap_or_else(|_| "super_secret_key_change_me_in_production".to_string())
+    crate::config::env::plain("JWT_SECRET")
+        .unwrap_or_else(|| DEFAULT_JWT_SECRET.to_string())
         .into_bytes()
 }
 

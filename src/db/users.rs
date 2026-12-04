@@ -41,6 +41,13 @@ pub async fn get_user_full(pool: &DbPool, username: &str) -> Result<Option<UserR
         .await
 }
 
+/// Returns the number of users in the database.
+pub async fn count_users(pool: &DbPool) -> Result<i64, sqlx::Error> {
+    sqlx::query_scalar::<_, i64>("SELECT COUNT(*) FROM users")
+        .fetch_one(pool)
+        .await
+}
+
 /// Retrieves all users from the database.
 ///
 /// # Arguments

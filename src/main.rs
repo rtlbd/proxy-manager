@@ -29,6 +29,12 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
 
     tracing::info!("Starting proxy-manager...");
 
+    if !auth::jwt_secret_configured() {
+        tracing::warn!(
+            "⚠️ JWT_SECRET is not set; using a built-in default. Anyone who knows it can forge login tokens. Set JWT_SECRET in .env for production."
+        );
+    }
+
     // Initialize the metrics recorder
     let recorder_handle = bootstrap::metrics::init_metrics()?;
 
@@ -95,9 +101,9 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         let pool_for_acme = pool.clone();
         let state_for_acme = state_for_init.clone();
         tokio::spawn(async move {
-            let acme_contact_email = std::env::var("ACME_CONTACT_EMAIL")
-                .or_else(|_| std::env::var("ACME_EMAIL"))
-                .unwrap_or_else(|_| {
+            let acme_contact_email = config::env::plain("ACME_CONTACT_EMAIL")
+                .or_else(|| config::env::plain("ACME_EMAIL"))
+                .unwrap_or_else(|| {
                     tracing::warn!(
                         "⚠️ ACME contact email is not configured. Falling back to admin@example.com"
                     );

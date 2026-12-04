@@ -13,7 +13,9 @@ services:
       - ./data:/app/data        # Persistence
       - ./letsencrypt:/etc/letsencrypt
       - ./logs:/app/logs        # Logs
-    environment:
+    env_file:
+      - path: .env
+        required: false
+    environment:   # overrides .env for local development
       - JWT_SECRET=dev_secret_key
       - RUST_LOG=debug
-      - PROXY_MANAGER_TRUSTED_PROXY_IPS=${PROXY_MANAGER_TRUSTED_PROXY_IPS:-127.0.0.1}

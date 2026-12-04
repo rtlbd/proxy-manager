@@ -72,14 +72,23 @@ Create an ACL to restrict access to your Proxy Hosts.
 
 ## 6. Environment Variables
 
+All settings can be put in a `.env` file in the project root. Copy [`.env.example`](../.env.example) to `.env`, which documents every variable. Docker Compose reads it via `env_file`, and `cargo run` loads it automatically. Empty values count as "not set".
+
 | Variable | Default | Description |
 | :--- | :--- | :--- |
-| `JWT_SECRET` | built-in placeholder | Secret used to sign login tokens. **Always set this in production.** |
-| `RUST_LOG` | `info` | Log level (`error`, `warn`, `info`, `debug`, `trace`). |
-| `ACME_CONTACT_EMAIL` (or `ACME_EMAIL`) | none | Contact email used for Let's Encrypt registration. |
+| `PROXY_MANAGER_ADMIN_USERNAME` | `admin` | Username of the initial admin account. |
+| `PROXY_MANAGER_ADMIN_PASSWORD` | `changeme` | Password of the initial admin account. A warning is logged when the default is used. |
+| `JWT_SECRET` | built-in placeholder | Secret used to sign login tokens. **Always set this in production** (e.g. `openssl rand -hex 32`). |
+| `ACME_CONTACT_EMAIL` (or `ACME_EMAIL`) | `admin@example.com` | Contact email used for Let's Encrypt registration. |
+| `RUST_LOG` | `info` | Log level (`error`, `warn`, `info`, `debug`, `trace`) or per-module directives such as `proxy_manager=debug`. |
 | `PROXY_MANAGER_TRUSTED_PROXY_IPS` (or `TRUSTED_PROXY_IPS`) | loopback only | Comma-separated IPs of reverse proxies/load balancers in front of proxy-manager whose `X-Forwarded-*` headers are trusted. |
 | `PROXY_MANAGER_BLOCKED_IPS` (or `BLOCKED_IPS`) | none | Comma-separated client IPs whose connections are rejected before any HTTP processing. |
 | `PROXY_MANAGER_UPSTREAM_BODY_THROTTLE_MS` | off | Delay in milliseconds applied after each chunk of an upstream response body. This slows responses down and is mainly useful for testing. |
+| `PROXY_MANAGER_HTTP_PORT` | `80` | Host port for HTTP (Docker Compose port mapping only). |
+| `PROXY_MANAGER_HTTPS_PORT` | `443` | Host port for HTTPS (Docker Compose port mapping only). |
+| `PROXY_MANAGER_DASHBOARD_PORT` | `2030` | Host port for the dashboard/API (Docker Compose port mapping only). |
+
+> **Initial admin only:** `PROXY_MANAGER_ADMIN_USERNAME` / `PROXY_MANAGER_ADMIN_PASSWORD` are used only when the database has no users yet (first start). After that, users and passwords are managed in the dashboard, and changing these values has no effect. The admin account is never recreated automatically, even if it is deleted.
 
 > **Upgrading from an older version:** the old `PPM_` prefix is no longer read. Rename `PPM_TRUSTED_PROXY_IPS`, `PPM_BLOCKED_IPS` and `PPM_UPSTREAM_BODY_THROTTLE_MS` to their `PROXY_MANAGER_` names, otherwise those settings are ignored.
 

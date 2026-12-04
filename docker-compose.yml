@@ -4,15 +4,15 @@ services:
     image: proxy-manager:latest
     container_name: proxy-manager
     restart: always
+    # Settings (admin login, JWT_SECRET, ...) come from .env; see .env.example.
+    env_file:
+      - path: .env
+        required: false
     ports:
-      - "80:8080"   # HTTP proxy (the app listens on 8080)
-      - "443:443"   # HTTPS proxy
-      - "2030:2030" # Dashboard/API
+      - "${PROXY_MANAGER_HTTP_PORT:-80}:8080"         # HTTP proxy (the app listens on 8080)
+      - "${PROXY_MANAGER_HTTPS_PORT:-443}:443"        # HTTPS proxy
+      - "${PROXY_MANAGER_DASHBOARD_PORT:-2030}:2030"  # Dashboard/API
     volumes:
-      - ./data:/app/data        # DB and Certs persistence
+      - ./data:/app/data        # Database and certificates
       - ./letsencrypt:/etc/letsencrypt
-      - ./logs:/app/logs        # Logs persistence
-    environment:
-      - JWT_SECRET=changeme_in_production_please
-      - RUST_LOG=info
-      - PROXY_MANAGER_TRUSTED_PROXY_IPS=${PROXY_MANAGER_TRUSTED_PROXY_IPS:-127.0.0.1}
+      - ./logs:/app/logs        # Logs

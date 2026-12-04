@@ -15,10 +15,9 @@ Follow these instructions to set up a local development environment.
 
 ## Server Setup
 1. Work from the repository root (where `Cargo.toml` is).
-2. Create a `.env` file (optional, defaults are used):
-   ```env
-   JWT_SECRET=dev_secret
-   RUST_LOG=debug
+2. Create a `.env` file from the template (optional, defaults are used) and adjust it, e.g. `RUST_LOG=debug`:
+   ```bash
+   cp .env.example .env
    ```
 3. Run the server:
    ```bash

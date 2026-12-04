@@ -9,6 +9,7 @@ A guide to the directories and files in this repository.
 - `docs/`: Documentation.
 - `data/`: (Local only) SQLite database and certificates.
 - `logs/`: (Local only) Access and error logs.
+- `.env.example`: Template for `.env` with every setting (admin login, `JWT_SECRET`, ports, …). Copy it to `.env`, which is git-ignored.
 - `docker-compose.yml`: Production Docker configuration.
 - `docker-compose.dev.yml`: Local Docker build for development.
 - `Dockerfile`: Multi-stage build for the full application.

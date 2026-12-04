@@ -16,7 +16,21 @@ Welcome to proxy-manager! This guide will help you get your proxy up and running
 ## Installation
 
 ### Using Docker Compose (Recommended)
-Create a `docker-compose.yml` file:
+First create a `.env` file with your settings:
+
+```bash
+curl -o .env https://raw.githubusercontent.com/rtlbd/proxy-manager/main/.env.example
+```
+
+Open `.env` and set at least:
+
+- `PROXY_MANAGER_ADMIN_USERNAME` / `PROXY_MANAGER_ADMIN_PASSWORD`: your dashboard login (used to create the first admin account)
+- `JWT_SECRET`: a long random string, e.g. from `openssl rand -hex 32`
+- `ACME_CONTACT_EMAIL`: your email for Let's Encrypt
+
+Every available setting is described in [`.env.example`](../.env.example).
+
+Then create a `docker-compose.yml` file:
 
 ```yaml
 services:
@@ -24,6 +38,7 @@ services:
     image: ghcr.io/rtlbd/proxy-manager:latest
     container_name: proxy-manager
     restart: always
+    env_file: .env
     ports:
       - "80:8080"   # HTTP Proxy
       - "443:443"   # HTTPS Proxy
@@ -32,9 +47,6 @@ services:
       - ./data:/app/data
       - ./letsencrypt:/etc/letsencrypt
       - ./logs:/app/logs
-    environment:
-      - JWT_SECRET=your_super_secret_key
-      - RUST_LOG=info
 ```
 
 Run the container:
@@ -46,10 +58,8 @@ If you plan to use Let's Encrypt, keep both volumes mounted. `/app/data` stores 
 
 ## First Login
 1. Open your browser and navigate to `http://your-server-ip:2030`.
-2. Log in with the default credentials:
-   - **Username**: `admin`
-   - **Password**: `changeme`
-3. **Important**: Change your password immediately in the user settings.
+2. Log in with `PROXY_MANAGER_ADMIN_USERNAME` / `PROXY_MANAGER_ADMIN_PASSWORD` from your `.env`. If you left them empty, the default is `admin` / `changeme`.
+3. **Important**: If you used the default password, change it immediately in the user settings. The `.env` values only create the first admin account; changing them later does not change an existing password.
 
 ## Creating Your First Proxy Host
 1. Go to the **Proxy Hosts** tab.
