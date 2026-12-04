@@ -27,10 +27,18 @@ We use a single `Dockerfile` with multiple stages to produce a small Alpine Linu
 The `.dockerignore` file keeps `target/`, `node_modules/`, `.git/` and local runtime data (`data/`, `letsencrypt/`, `logs/`, `.env`) out of the build context, so local databases and certificates are never copied into an image.
 
 ## Automated Releases
-We use GitHub Actions to automate the build and push process:
-1. **On Tag**: When a new version tag (e.g., `v1.2.3`) is pushed, a workflow is triggered.
-2. **Build**: The Docker image is built for `amd64` and `arm64` architectures.
-3. **Push**: The images are pushed to the GitHub Container Registry as `ghcr.io/rtlbd/proxy-manager`, tagged with the version, the short commit SHA, and `latest` for the default branch.
+Releases are automated with [release-please](https://github.com/googleapis/release-please) and GitHub Actions:
+
+1. **Commits**: Every merge to `main` is read by release-please. Commit messages follow [Conventional Commits](https://www.conventionalcommits.org/) (`feat:`, `fix:`, `feat!:` …), which the PR title check enforces.
+2. **Release PR**: release-please opens (and keeps updating) a release PR that bumps the version in `Cargo.toml`, `web/package.json` and `.github/version.json`.
+3. **Release**: Merging that PR creates the `vX.Y.Z` tag and GitHub Release.
+4. **Docker image**: The release workflow then builds the image for `amd64` and `arm64` and pushes it to the GitHub Container Registry as `ghcr.io/rtlbd/proxy-manager:X.Y.Z`. Every push to `main` also publishes `latest` and a short-SHA tag.
+
+Configuration lives in `.github/`:
+- `.github/release.json`: release-please settings (release type, which files carry the version, changelog disabled).
+- `.github/version.json`: the current released version, maintained by release-please.
+
+> **One-time repository setting:** release-please needs permission to open PRs. In the repository's **Settings → Actions → General → Workflow permissions**, enable **Allow GitHub Actions to create and approve pull requests**.
 
 ## Local Build
 To build the image locally:
