@@ -1,0 +1,23 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" role="img" aria-label="proxy-manager logo">
+  <defs>
+    <linearGradient id="pm-bg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#F2735F"/>
+      <stop offset="1" stop-color="#D2413A"/>
+    </linearGradient>
+  </defs>
+  <rect width="512" height="512" rx="116" fill="url(#pm-bg)"/>
+  <g stroke="#FFFFFF" stroke-width="34" stroke-linecap="round" fill="none">
+    <path d="M132 256H226"/>
+    <path d="M286 230L372 150"/>
+    <path d="M300 256H368"/>
+    <path d="M286 282L372 362"/>
+  </g>
+  <g fill="#FFFFFF">
+    <circle cx="112" cy="256" r="40"/>
+    <circle cx="392" cy="136" r="38"/>
+    <circle cx="392" cy="256" r="38"/>
+    <circle cx="392" cy="376" r="38"/>
+    <path d="M256 180L322 218V294L256 332L190 294V218Z" stroke="#FFFFFF" stroke-width="20" stroke-linejoin="round"/>
+  </g>
+  <circle cx="256" cy="256" r="26" fill="#D2413A"/>
+</svg>

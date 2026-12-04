@@ -29,7 +29,7 @@ import { ModeToggle } from "@/components/mode-toggle";
 import { UserNav } from "@/components/layout/UserNav";
 import { useCurrentUser, type User } from "@/hooks/useUsers";
 import { api } from "@/lib/api";
-import appLogo from '@/assets/logo.png';
+import appLogo from '@/assets/logo.svg';
 
 // Permission context
 interface AuthContextType {

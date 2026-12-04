@@ -8,6 +8,7 @@ This guide provides detailed instructions on how to configure the various compon
 3. [SSL Certificates](#3-ssl-certificates)
 4. [L4 Streams](#4-l4-streams)
 5. [Access Control Lists](#5-access-control-lists)
+6. [Environment Variables](#6-environment-variables)
 
 ## 1. Proxy Hosts
 A Proxy Host is the primary way to route incoming HTTP/HTTPS traffic.
@@ -68,6 +69,19 @@ Create an ACL to restrict access to your Proxy Hosts.
 - **Basic Auth**: Create users with usernames and passwords. Only authorized users can access the host.
 
 > **Note**: If both IP restrictions and Basic Auth are used, the user must satisfy both conditions (depending on implementation, usually Basic Auth is prompt after IP whitelist check).
+
+## 6. Environment Variables
+
+| Variable | Default | Description |
+| :--- | :--- | :--- |
+| `JWT_SECRET` | built-in placeholder | Secret used to sign login tokens. **Always set this in production.** |
+| `RUST_LOG` | `info` | Log level (`error`, `warn`, `info`, `debug`, `trace`). |
+| `ACME_CONTACT_EMAIL` (or `ACME_EMAIL`) | none | Contact email used for Let's Encrypt registration. |
+| `PROXY_MANAGER_TRUSTED_PROXY_IPS` (or `TRUSTED_PROXY_IPS`) | loopback only | Comma-separated IPs of reverse proxies/load balancers in front of proxy-manager whose `X-Forwarded-*` headers are trusted. |
+| `PROXY_MANAGER_BLOCKED_IPS` (or `BLOCKED_IPS`) | none | Comma-separated client IPs whose connections are rejected before any HTTP processing. |
+| `PROXY_MANAGER_UPSTREAM_BODY_THROTTLE_MS` | off | Delay in milliseconds applied after each chunk of an upstream response body. This slows responses down and is mainly useful for testing. |
+
+> **Renamed variables:** settings that used the old `PPM_` prefix (for example `PPM_TRUSTED_PROXY_IPS`) now use `PROXY_MANAGER_`. Old `PPM_*` names are still read so existing deployments keep working, but proxy-manager logs a warning asking you to rename them.
 
 ---
 Next: [Deployment](Deployment.md)

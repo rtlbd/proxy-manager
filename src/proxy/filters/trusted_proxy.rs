@@ -12,9 +12,7 @@ fn trusted_proxy_ips() -> &'static HashSet<IpAddr> {
         ips.insert(IpAddr::from([127, 0, 0, 1]));
         ips.insert(IpAddr::from([0, 0, 0, 0, 0, 0, 0, 1]));
 
-        if let Ok(raw) =
-            std::env::var("PPM_TRUSTED_PROXY_IPS").or_else(|_| std::env::var("TRUSTED_PROXY_IPS"))
-        {
+        if let Some(raw) = crate::config::env::var("TRUSTED_PROXY_IPS", &["TRUSTED_PROXY_IPS"]) {
             for part in raw.split(',').map(str::trim).filter(|p| !p.is_empty()) {
                 match part.parse::<IpAddr>() {
                     Ok(ip) => {

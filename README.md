@@ -1,6 +1,6 @@
 <div align="center">
 
-<img width="180" height="180" src="docs/images/logo.png" alt="proxy-manager logo" />
+<img width="180" height="180" src="docs/images/logo.svg" alt="proxy-manager logo" />
 
 # proxy-manager
 
@@ -91,12 +91,12 @@ Location-level values override host-level values. Upgrade/WebSocket requests con
 
 ### Optional: If you run proxy-manager behind another reverse proxy
 
-If your traffic path is `Client -> Cloudflare/Nginx/ALB -> proxy-manager`, set `PPM_TRUSTED_PROXY_IPS` (or `TRUSTED_PROXY_IPS`) to the IP(s) of the immediate proxy hop. Otherwise, proxy-manager only trusts loopback for forwarded headers and may not use `X-Forwarded-For` / `X-Forwarded-Proto`.
+If your traffic path is `Client -> Cloudflare/Nginx/ALB -> proxy-manager`, set `PROXY_MANAGER_TRUSTED_PROXY_IPS` (or `TRUSTED_PROXY_IPS`) to the IP(s) of the immediate proxy hop. Otherwise, proxy-manager only trusts loopback for forwarded headers and may not use `X-Forwarded-For` / `X-Forwarded-Proto`.
 
 Example:
 
 ```bash
-PPM_TRUSTED_PROXY_IPS=127.0.0.1,10.0.0.10
+PROXY_MANAGER_TRUSTED_PROXY_IPS=127.0.0.1,10.0.0.10
 ```
 
 ### 2. Start the Service

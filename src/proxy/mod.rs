@@ -20,8 +20,7 @@ pub struct DynamicProxy {
 fn upstream_body_throttle() -> Option<Duration> {
     static THROTTLE: OnceLock<Option<Duration>> = OnceLock::new();
     *THROTTLE.get_or_init(|| {
-        std::env::var("PPM_UPSTREAM_BODY_THROTTLE_MS")
-            .ok()
+        crate::config::env::var("UPSTREAM_BODY_THROTTLE_MS", &[])
             .and_then(|v| v.parse::<u64>().ok())
             .map(Duration::from_millis)
     })

@@ -10,9 +10,7 @@ pub struct IpBlockConnectionFilter {
 
 impl IpBlockConnectionFilter {
     pub fn from_env() -> Self {
-        let raw = std::env::var("PPM_BLOCKED_IPS")
-            .or_else(|_| std::env::var("BLOCKED_IPS"))
-            .unwrap_or_default();
+        let raw = crate::config::env::var("BLOCKED_IPS", &["BLOCKED_IPS"]).unwrap_or_default();
 
         let blocked_ips = raw
             .split(',')
