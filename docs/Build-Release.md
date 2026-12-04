@@ -3,22 +3,25 @@
 How we build and release proxy-manager.
 
 ## Multi-stage Docker Build
-We use a single `Dockerfile` with multiple stages to produce a slim production image. Base image versions are build arguments (`RUST_VERSION`, `NODE_VERSION`, `DEBIAN_RELEASE`), so they can be bumped in one place.
+We use a single `Dockerfile` with multiple stages to produce a small Alpine Linux production image. Versions are build arguments at the top of the file (`ALPINE_VERSION`, `NODE_VERSION`, `CARGO_CHEF_IMAGE`, `CERTBOT_VERSION`, `CERTBOT_DNS_HETZNER_VERSION`), so they can be bumped in one place.
 
 ### Stage 1: Web UI Build (`web-builder`)
-- Uses `node:24-alpine`.
+- Uses `node:24-alpine3.25`.
 - Runs `npm ci` (with a BuildKit npm cache) and `npm run build`.
 - Outputs static files to `web/dist`.
 
 ### Stages 2-4: Server Build (`chef`, `planner`, `builder`)
-- Uses `rust:1.100-slim-bookworm` (Rust 1.100, edition 2024). The builder uses the same Debian release as the runtime image so the binary links against the same glibc.
-- Installs system dependencies (OpenSSL, pkg-config, clang, cmake).
-- Uses [cargo-chef](https://github.com/LukeMathWalker/cargo-chef) so dependencies are compiled in their own cached layer, which is only rebuilt when `Cargo.toml` or `Cargo.lock` change.
+- Uses `lukemathwalker/cargo-chef` on Rust 1.100 / Alpine (edition 2024), so cargo-chef does not have to be compiled on every build.
+- Builds a **fully static musl binary**: OpenSSL is linked statically (`openssl-libs-static`, `OPENSSL_STATIC=1`) and symbols are stripped. Because the binary has no shared-library dependencies, the build image's Alpine release does not have to match the runtime release.
+- [cargo-chef](https://github.com/LukeMathWalker/cargo-chef) compiles dependencies in their own cached layer, which is only rebuilt when `Cargo.toml` or `Cargo.lock` change.
 - Builds the `proxy-manager` binary with `cargo build --release --locked`.
 
-### Stage 5: Runtime Image
-- Uses `debian:bookworm-slim` with Certbot and its DNS plugins.
-- Copies the binary to `/app/proxy-manager` and the web UI into `/app/static`.
+### Stage 5: Certbot (`certbot`)
+- Uses `alpine:3.25` and installs Certbot and the DNS plugins (Cloudflare, Route53, DigitalOcean, Google, Hetzner) from PyPI into a virtualenv at `/opt/certbot`, pinned to `CERTBOT_VERSION` / `CERTBOT_DNS_HETZNER_VERSION`.
+
+### Stage 6: Runtime Image
+- Uses `alpine:3.25` with only `ca-certificates`, `python3` (for Certbot) and `tzdata`.
+- Copies the Certbot virtualenv (`certbot` is on `PATH`), the binary to `/app/proxy-manager`, and the web UI into `/app/static`.
 - Declares `/app/data` and `/etc/letsencrypt` as volumes, adds OCI labels, and a `HEALTHCHECK` against the dashboard on port 81.
 
 The `.dockerignore` file keeps `target/`, `node_modules/`, `.git/` and local runtime data (`data/`, `letsencrypt/`, `logs/`, `.env`) out of the build context, so local databases and certificates are never copied into an image.
