@@ -4,12 +4,16 @@ on:
   push:
     branches-ignore: [ "master", "main" ]
     paths:
-      - 'backend/**'
+      - 'src/**'
+      - 'Cargo.toml'
+      - 'Cargo.lock'
       - '.github/workflows/ci.yml'
   pull_request:
     branches-ignore: [ "master", "main" ]
     paths:
-      - 'backend/**'
+      - 'src/**'
+      - 'Cargo.toml'
+      - 'Cargo.lock'
 
 env:
   CARGO_TERM_COLOR: always
@@ -18,9 +22,6 @@ jobs:
   check:
     name: Quick Check & Test
     runs-on: ubuntu-latest
-    defaults:
-      run:
-        working-directory: ./backend
 
     steps:
     - uses: actions/checkout@v4
@@ -38,8 +39,6 @@ jobs:
     # 🔥 Magic Cache: Speeds up builds by 5-10x
     - name: Rust Cache
       uses: Swatinem/rust-cache@v2
-      with:
-        workspaces: backend
 
     - name: Check Formatting
       run: cargo fmt -- --check
