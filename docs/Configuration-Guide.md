@@ -81,7 +81,7 @@ Create an ACL to restrict access to your Proxy Hosts.
 | `PROXY_MANAGER_BLOCKED_IPS` (or `BLOCKED_IPS`) | none | Comma-separated client IPs whose connections are rejected before any HTTP processing. |
 | `PROXY_MANAGER_UPSTREAM_BODY_THROTTLE_MS` | off | Delay in milliseconds applied after each chunk of an upstream response body. This slows responses down and is mainly useful for testing. |
 
-> **Renamed variables:** settings that used the old `PPM_` prefix (for example `PPM_TRUSTED_PROXY_IPS`) now use `PROXY_MANAGER_`. Old `PPM_*` names are still read so existing deployments keep working, but proxy-manager logs a warning asking you to rename them.
+> **Upgrading from an older version:** the old `PPM_` prefix is no longer read. Rename `PPM_TRUSTED_PROXY_IPS`, `PPM_BLOCKED_IPS` and `PPM_UPSTREAM_BODY_THROTTLE_MS` to their `PROXY_MANAGER_` names, otherwise those settings are ignored.
 
 ---
 Next: [Deployment](Deployment.md)
