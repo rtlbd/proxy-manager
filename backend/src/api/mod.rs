@@ -5,8 +5,8 @@ use crate::db::DbPool;
 use crate::state::AppState;
 use crate::stream_manager::StreamManager;
 use axum::{
-    routing::{delete, get, post, put},
     Router,
+    routing::{delete, get, post, put},
 };
 use metrics_exporter_prometheus::PrometheusHandle;
 use std::sync::Arc;

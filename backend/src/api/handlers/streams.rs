@@ -1,6 +1,6 @@
 use crate::api::{
-    types::{CreateStreamReq, StreamRes},
     ApiState,
+    types::{CreateStreamReq, StreamRes},
 };
 use crate::auth::Claims;
 use crate::db;

@@ -1,4 +1,4 @@
-use tracing_subscriber::{layer::SubscriberExt, util::SubscriberInitExt, Layer};
+use tracing_subscriber::{Layer, layer::SubscriberExt, util::SubscriberInitExt};
 
 pub fn init_logging() -> tracing_appender::non_blocking::WorkerGuard {
     // 1. 로깅 초기화 (File + Stdout)

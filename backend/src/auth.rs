@@ -1,14 +1,14 @@
 use axum::{
-    extract::FromRequestParts,
-    http::{request::Parts, StatusCode},
-    response::{IntoResponse, Response},
     RequestPartsExt,
+    extract::FromRequestParts,
+    http::{StatusCode, request::Parts},
+    response::{IntoResponse, Response},
 };
 use axum_extra::{
-    headers::{authorization::Bearer, Authorization},
     TypedHeader,
+    headers::{Authorization, authorization::Bearer},
 };
-use jsonwebtoken::{decode, encode, DecodingKey, EncodingKey, Header, Validation};
+use jsonwebtoken::{DecodingKey, EncodingKey, Header, Validation, decode, encode};
 use serde::{Deserialize, Serialize};
 use std::time::{SystemTime, UNIX_EPOCH};
 
@@ -125,12 +125,9 @@ pub fn create_jwt(username: &str, user_id: i64, role: &str) -> Result<String, Au
         role: role.to_owned(),
     };
 
-    encode(
-        &Header::default(),
-        &claims,
-        &EncodingKey::from_secret(&get_jwt_secret()),
-    )
-    .map_err(|_| AuthError::TokenCreation)
+    let key = EncodingKey::from_secret(&get_jwt_secret()).map_err(|_| AuthError::TokenCreation)?;
+
+    encode(&Header::default(), &claims, &key).map_err(|_| AuthError::TokenCreation)
 }
 
 // 이전 버전 호환용 (기본 admin 권한)
@@ -152,12 +149,11 @@ where
             .await
             .map_err(|_| AuthError::InvalidToken)?;
 
-        let token_data = decode::<Claims>(
-            bearer.token(),
-            &DecodingKey::from_secret(&get_jwt_secret()),
-            &Validation::default(),
-        )
-        .map_err(|_| AuthError::InvalidToken)?;
+        let key = DecodingKey::from_secret(&get_jwt_secret())
+            .map_err(|_| AuthError::InternalServerError)?;
+
+        let token_data = decode::<Claims>(bearer.token(), &key, &Validation::default())
+            .map_err(|_| AuthError::InvalidToken)?;
 
         Ok(token_data.claims)
     }

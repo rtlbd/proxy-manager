@@ -11,7 +11,7 @@ We use a single `Dockerfile` with multiple stages to produce a slim production i
 - Outputs static files to `frontend/dist`.
 
 ### Stage 2: Backend Build
-- Uses `rust:1.81-slim`.
+- Uses `rust:1.100-slim-bookworm` (Rust 1.100, edition 2024).
 - Installs system dependencies (OpenSSL, pkg-config).
 - Compiles the Rust binary in release mode.
 

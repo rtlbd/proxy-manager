@@ -1,10 +1,9 @@
 use crate::api::{
-    sync_state,
+    ApiState, sync_state,
     types::{
         AccessListClientReq, AccessListClientRes, AccessListIpReq, AccessListIpRes, AccessListRes,
         CreateAccessListReq,
     },
-    ApiState,
 };
 use crate::auth::{self, Claims};
 use crate::db;

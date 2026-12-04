@@ -1,11 +1,11 @@
 use crate::api::{
-    types::{LoginReq, LoginRes},
     ApiState,
+    types::{LoginReq, LoginRes},
 };
 use crate::auth;
 use crate::db;
 use crate::error::AppError;
-use axum::{extract::State, Json};
+use axum::{Json, extract::State};
 
 pub async fn login_handler(
     State(state): State<ApiState>,
