@@ -1,7 +1,9 @@
 name: Semantic PR Title
 
+# pull_request (not pull_request_target): checking the title only needs read
+# access, and this never runs workflow code from the base branch with write access.
 on:
-  pull_request_target:
+  pull_request:
     types:
       - opened
       - edited
