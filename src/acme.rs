@@ -1,9 +1,7 @@
 use crate::db::{self, DbPool};
-use crate::state::AppState;
 use std::error::Error;
 use std::os::unix::fs::PermissionsExt;
 use std::path::{Path, PathBuf};
-use std::sync::Arc;
 use std::time::{SystemTime, UNIX_EPOCH};
 use tokio::fs;
 use tokio::process::Command; // Import for setting file permissions
@@ -29,15 +27,13 @@ pub fn http01_token_path(token: &str) -> Option<PathBuf> {
 }
 
 pub struct AcmeManager {
-    state: Arc<AppState>,
     db_pool: DbPool,
     contact_email: String,
 }
 
 impl AcmeManager {
-    pub fn new(state: Arc<AppState>, db_pool: DbPool, email: String) -> Self {
+    pub fn new(db_pool: DbPool, email: String) -> Self {
         Self {
-            state,
             db_pool,
             contact_email: email,
         }

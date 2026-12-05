@@ -101,6 +101,7 @@ pub async fn get_traffic_stats(
 ///
 /// # Returns
 /// * `Result<(), sqlx::Error>` - Success or a database error
+#[allow(clippy::too_many_arguments)] // one argument per audit_logs column
 pub async fn insert_audit_log(
     pool: &DbPool,
     username: &str,

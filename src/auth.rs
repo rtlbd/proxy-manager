@@ -51,14 +51,6 @@ impl Role {
             _ => Role::Viewer,
         }
     }
-
-    pub fn to_str(&self) -> &'static str {
-        match self {
-            Role::Admin => "admin",
-            Role::Operator => "operator",
-            Role::Viewer => "viewer",
-        }
-    }
 }
 
 impl Claims {
@@ -73,16 +65,10 @@ impl Claims {
     pub fn can_manage_hosts(&self) -> bool {
         self.role() >= Role::Operator
     }
-
-    pub fn can_manage_users(&self) -> bool {
-        self.role() == Role::Admin
-    }
 }
 
 #[derive(Debug)]
 pub enum AuthError {
-    WrongCredentials,
-    MissingCredentials,
     TokenCreation,
     InvalidToken,
     InternalServerError,
@@ -91,8 +77,6 @@ pub enum AuthError {
 impl IntoResponse for AuthError {
     fn into_response(self) -> Response {
         let (status, error_message) = match self {
-            AuthError::WrongCredentials => (StatusCode::UNAUTHORIZED, "Wrong credentials"),
-            AuthError::MissingCredentials => (StatusCode::BAD_REQUEST, "Missing credentials"),
             AuthError::TokenCreation => (StatusCode::INTERNAL_SERVER_ERROR, "Token creation error"),
             AuthError::InvalidToken => (StatusCode::UNAUTHORIZED, "Invalid token"),
             AuthError::InternalServerError => {
@@ -134,11 +118,6 @@ pub fn create_jwt(username: &str, user_id: i64, role: &str) -> Result<String, Au
     let key = EncodingKey::from_secret(&get_jwt_secret()).map_err(|_| AuthError::TokenCreation)?;
 
     encode(&Header::default(), &claims, &key).map_err(|_| AuthError::TokenCreation)
-}
-
-// Backward compatibility (defaults to admin role)
-pub fn create_jwt_simple(username: &str) -> Result<String, AuthError> {
-    create_jwt(username, 0, "admin")
 }
 
 // JWT verification (Axum extractor)

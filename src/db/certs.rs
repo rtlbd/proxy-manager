@@ -51,21 +51,6 @@ pub async fn upsert_cert(
     Ok(())
 }
 
-/// Retrieves a certificate record by domain name.
-///
-/// # Arguments
-/// * `pool` - Database connection pool
-/// * `domain` - Domain name
-///
-/// # Returns
-/// * `Result<Option<CertRow>, sqlx::Error>` - The certificate record if found, or a database error
-pub async fn get_cert(pool: &DbPool, domain: &str) -> Result<Option<CertRow>, sqlx::Error> {
-    sqlx::query_as::<_, CertRow>("SELECT * FROM certs WHERE domain = ?")
-        .bind(domain)
-        .fetch_optional(pool)
-        .await
-}
-
 /// Retrieves all certificate records from the database.
 ///
 /// # Arguments

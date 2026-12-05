@@ -11,21 +11,6 @@ pub struct UserRow {
     pub last_login: Option<i64>,
 }
 
-/// Retrieves the ID and password hash of a user by username.
-///
-/// # Arguments
-/// * `pool` - Database connection pool
-/// * `username` - Username to search for
-///
-/// # Returns
-/// * `Result<Option<(i64, String)>, sqlx::Error>` - A tuple of (id, password_hash) if found, or a database error
-pub async fn get_user(pool: &DbPool, username: &str) -> Result<Option<(i64, String)>, sqlx::Error> {
-    sqlx::query_as::<_, (i64, String)>("SELECT id, password_hash FROM users WHERE username = ?")
-        .bind(username)
-        .fetch_optional(pool)
-        .await
-}
-
 /// Retrieves full user information by username.
 ///
 /// # Arguments

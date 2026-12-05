@@ -8,7 +8,6 @@ pub struct AccessListRow {
 
 #[derive(sqlx::FromRow, Debug, Clone)]
 pub struct AccessListClientRow {
-    pub id: i64,
     pub list_id: i64,
     pub username: String,
     pub password_hash: String,
@@ -16,7 +15,6 @@ pub struct AccessListClientRow {
 
 #[derive(sqlx::FromRow, Debug, Clone)]
 pub struct AccessListIpRow {
-    pub id: i64,
     pub list_id: i64,
     pub ip_address: String,
     pub action: String, // 'allow' or 'deny'

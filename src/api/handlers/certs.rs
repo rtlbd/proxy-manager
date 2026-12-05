@@ -39,11 +39,7 @@ pub async fn request_cert(
     )
     .await;
 
-    let manager = AcmeManager::new(
-        state.app_state.clone(),
-        state.db_pool.clone(),
-        payload.email,
-    );
+    let manager = AcmeManager::new(state.db_pool.clone(), payload.email);
     tokio::spawn(async move {
         if let Err(e) = manager
             .request_certificate(&payload.domain, payload.provider_id)

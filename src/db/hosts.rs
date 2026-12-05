@@ -20,7 +20,6 @@ pub struct HostRow {
 
 #[derive(sqlx::FromRow, Debug, Clone)]
 pub struct LocationRow {
-    pub id: i64,
     pub host_id: i64,
     pub path: String,
     pub target: String,
@@ -111,24 +110,6 @@ pub async fn get_host_id(pool: &DbPool, domain: &str) -> Result<Option<i64>, sql
 /// * `Result<Vec<LocationRow>, sqlx::Error>` - A list of all locations or a database error
 pub async fn get_all_locations(pool: &DbPool) -> Result<Vec<LocationRow>, sqlx::Error> {
     sqlx::query_as::<_, LocationRow>("SELECT * FROM locations")
-        .fetch_all(pool)
-        .await
-}
-
-/// Retrieves all custom headers for a specific host.
-///
-/// # Arguments
-/// * `pool` - Database connection pool
-/// * `host_id` - ID of the host
-///
-/// # Returns
-/// * `Result<Vec<HeaderRow>, sqlx::Error>` - A list of headers for the host or a database error
-pub async fn get_headers_by_host_id(
-    pool: &DbPool,
-    host_id: i64,
-) -> Result<Vec<HeaderRow>, sqlx::Error> {
-    sqlx::query_as::<_, HeaderRow>("SELECT * FROM headers WHERE host_id = ?")
-        .bind(host_id)
         .fetch_all(pool)
         .await
 }
