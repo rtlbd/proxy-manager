@@ -44,11 +44,27 @@ Follow these instructions to set up a local development environment.
 4. Access the dashboard at `http://localhost:5173`. The Vite dev server is configured to proxy `/api` requests to `localhost:2030`.
 
 ## Testing
-### Server Tests
+These are the checks CI runs on every pull request.
+
+### Server
 ```bash
-cargo fmt -- --check
-cargo clippy --all-targets
-cargo test
+cargo fmt --all -- --check
+cargo clippy --all-targets --locked -- -D warnings
+cargo test --locked
+```
+
+### Web UI
+```bash
+cd web
+npm run lint
+npm run build
+```
+
+### Dependency audit
+```bash
+cargo install cargo-deny --locked   # once
+cargo deny check advisories         # uses deny.toml
+cd web && npm audit --omit=dev
 ```
 
 ### Docker Build Test

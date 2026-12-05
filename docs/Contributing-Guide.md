@@ -19,7 +19,7 @@ Please be respectful and professional in all interactions.
 1. Fork the repository.
 2. Create a new branch for your feature or bugfix (`git checkout -b feature/awesome-feature`).
 3. Make your changes.
-4. Run checks and tests (`cargo fmt -- --check`, `cargo clippy --all-targets`, `cargo test`).
+4. Run the same checks CI runs (see [Development Setup](Development-Setup.md#testing)).
 5. Commit your changes (`git commit -m 'Add some awesome feature'`).
 6. Push to the branch (`git push origin feature/awesome-feature`).
 7. Open a Pull Request.
@@ -38,8 +38,18 @@ Please be respectful and professional in all interactions.
 - Follow the existing component structure in `web/src/components`.
 
 ## Build & CI
-- Every PR will trigger a GitHub Action to build the server and web UI.
-- Ensure the build passes before asking for a review.
+Every pull request runs these checks (`.github/workflows/ci.yml`); all must pass before review:
+
+| Check | What it runs |
+| :--- | :--- |
+| Rust | `cargo fmt --check`, `cargo clippy -- -D warnings` (warnings fail the build), `cargo test` |
+| Rust 1.100 | `cargo check` on the minimum supported Rust version |
+| Web UI | `npm run lint` and `npm run build` (type-check + production build) |
+| Docker | builds the image, starts it and smoke-tests login, the API, the proxy port and certbot |
+
+`.github/workflows/security.yml` checks Rust and npm dependencies for known vulnerabilities whenever the lockfiles change and every Monday. Dependabot opens weekly dependency update PRs (`.github/dependabot.yml`).
+
+PR titles must follow [Conventional Commits](https://www.conventionalcommits.org/) (`feat: ...`, `fix: ...`), since release-please builds releases from them.
 
 ---
 Thank you for your contribution!
