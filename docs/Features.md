@@ -55,6 +55,14 @@ Answer DNS queries on this server by asking another resolver.
 - Certificates are verified; connections to the upstream are reused.
 - Clients get `SERVFAIL` when no upstream answers, and big answers are truncated so clients retry over TCP.
 
+### Host firewall
+When proxy-manager runs with host networking and `NET_ADMIN` (or as root), the listening port of every running port and DNS forward is allowed in the server's firewall, and closed again when the forward is deleted, stopped or moved.
+- Works with **ufw**, **iptables** (nf_tables and legacy) and **nftables**. With ufw, a `ufw deny` for the same port still wins.
+- Only rules marked `proxy-manager` are touched; your own rules are never changed.
+- Rules are checked every 30 seconds and added again after a reboot or `ufw reload`.
+- A box above each forward list shows the firewall, the ports allowed now and any problem, with **Check again**; each running forward shows **Open in firewall**.
+- `PROXY_MANAGER_FIREWALL=off` turns it off. A cloud firewall (security group) is not changed.
+
 ### Telegram alerts
 Admins can connect a Telegram bot in **Settings**. When a destination or upstream goes down or comes back, or a forward cannot start, a message arrives in the chat (alerts close together come as one message).
 

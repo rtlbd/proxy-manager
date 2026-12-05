@@ -26,6 +26,7 @@ import {
 import {
   AccessListField, BalanceField, BalanceSummary, CheckIntervalField, HealthLine, ListenerBadge,
 } from "./shared";
+import { FirewallMark, FirewallNotice } from "./Firewall";
 
 const TYPE_LABELS: Record<DnsUpstreamType, string> = {
   dot: "DoT",
@@ -138,6 +139,7 @@ export function DnsForwards() {
         </div>
       </CardHeader>
       <CardContent>
+        <FirewallNotice />
         <Table>
           <TableHeader>
             <TableRow>
@@ -176,6 +178,9 @@ export function DnsForwards() {
                     {f.listeners.map(l => (
                       <ListenerBadge key={l.protocol} status={l.status} error={l.error} label={l.protocol.toUpperCase()} />
                     ))}
+                    <FirewallMark
+                      ports={f.listeners.filter(l => l.status === "running").map(l => `${f.listen_port}/${l.protocol}`)}
+                    />
                   </div>
                 </TableCell>
                 <TableCell className="text-right">

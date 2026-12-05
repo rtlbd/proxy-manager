@@ -75,7 +75,9 @@ LABEL org.opencontainers.image.title="proxy-manager" \
       org.opencontainers.image.licenses="MIT"
 
 # python3 runs the Certbot virtualenv (same Alpine release as the certbot stage).
-RUN apk add --no-cache ca-certificates python3 tzdata
+# iptables, iptables-legacy and nftables let proxy-manager allow the ports of
+# port and DNS forwards in the host firewall (network_mode: host + NET_ADMIN).
+RUN apk add --no-cache ca-certificates python3 tzdata iptables iptables-legacy nftables
 
 COPY --from=certbot /opt/certbot /opt/certbot
 RUN ln -s /opt/certbot/bin/certbot /usr/local/bin/certbot

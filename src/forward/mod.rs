@@ -6,6 +6,7 @@
 //! of failing silently in the background.
 
 pub mod dns;
+pub mod firewall;
 pub mod health;
 pub mod sni;
 pub mod stream;
@@ -517,6 +518,8 @@ pub struct ForwardManager {
     streams: Mutex<HashMap<ListenKey, Arc<stream::StreamSpec>>>,
     dns: Mutex<HashMap<u16, Arc<dns::DnsSpec>>>,
     monitors: Mutex<HashMap<Monitor, JoinHandle<()>>>,
+    /// Opens the running listeners' ports in the host firewall.
+    pub firewall: Arc<firewall::Firewall>,
 }
 
 impl ForwardManager {
@@ -525,6 +528,7 @@ impl ForwardManager {
         state: Arc<AppState>,
         blocked: HashSet<IpAddr>,
         notifier: Notifier,
+        firewall_mode: firewall::Mode,
     ) -> Self {
         Self {
             db_pool,
@@ -535,7 +539,35 @@ impl ForwardManager {
             streams: Mutex::new(HashMap::new()),
             dns: Mutex::new(HashMap::new()),
             monitors: Mutex::new(HashMap::new()),
+            firewall: Arc::new(firewall::Firewall::new(firewall_mode)),
         }
+    }
+
+    /// Keeps the firewall in step with the running listeners: after every
+    /// change and every [`firewall::RESYNC`]. With mode `off`, the rules added
+    /// by an earlier run are removed once.
+    pub fn start_firewall(self: &Arc<Self>) {
+        let manager = Arc::downgrade(self);
+        tokio::spawn(async move {
+            loop {
+                let Some(m) = manager.upgrade() else { return };
+                let (firewall, ports) = (m.firewall.clone(), m.running());
+                drop(m);
+                firewall.sync(&ports).await;
+                if firewall.mode() == firewall::Mode::Off {
+                    return;
+                }
+                firewall.wait().await;
+            }
+        });
+    }
+
+    /// Syncs the firewall now and returns its state.
+    pub async fn sync_firewall(&self) -> firewall::FirewallStatus {
+        if self.firewall.mode() == firewall::Mode::Auto {
+            self.firewall.sync(&self.running()).await;
+        }
+        self.firewall.status()
     }
 
     /// Starts every stream and DNS forward saved in the database.
@@ -583,6 +615,7 @@ impl ForwardManager {
             }
             Err(e) => tracing::error!("❌ Failed to load DNS forwards: {}", e),
         }
+        self.firewall.request_sync();
     }
 
     pub fn status(&self, key: ListenKey) -> ListenerStatus {
@@ -809,6 +842,16 @@ impl ForwardManager {
         old: Option<&StreamConfig>,
         new: Option<&StreamConfig>,
     ) -> Result<(), String> {
+        let result = self.swap_stream(old, new).await;
+        self.firewall.request_sync();
+        result
+    }
+
+    async fn swap_stream(
+        &self,
+        old: Option<&StreamConfig>,
+        new: Option<&StreamConfig>,
+    ) -> Result<(), String> {
         if let Some(old) = old {
             self.stop_stream(old.key()).await;
         }
@@ -829,6 +872,16 @@ impl ForwardManager {
 
     /// Like [`replace_stream`](Self::replace_stream), for DNS forwards.
     pub async fn replace_dns(
+        &self,
+        old: Option<&DnsForwardConfig>,
+        new: Option<&DnsForwardConfig>,
+    ) -> Result<(), String> {
+        let result = self.swap_dns(old, new).await;
+        self.firewall.request_sync();
+        result
+    }
+
+    async fn swap_dns(
         &self,
         old: Option<&DnsForwardConfig>,
         new: Option<&DnsForwardConfig>,

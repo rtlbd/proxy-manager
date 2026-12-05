@@ -325,6 +325,34 @@ Delete the DNS forward on a port.
 
 ---
 
+## Host firewall
+
+The listening ports of running streams and DNS forwards are allowed in the server's firewall (see [Deployment → Host firewall](Deployment.md#host-firewall)).
+
+### `GET /firewall`
+Any logged-in user. The result of the last check (made after every change and every 30 seconds):
+
+```json
+{
+  "mode": "auto",
+  "state": "ok",
+  "message": null,
+  "layers": [
+    { "kind": "ufw", "chain": "iptables-nft ufw-user-input", "ports": ["53/tcp", "53/udp", "853/tcp"] }
+  ],
+  "ports": ["53/tcp", "53/udp", "853/tcp"],
+  "checked_at": 1764939600
+}
+```
+
+- `mode`: `auto` or `off` (`PROXY_MANAGER_FIREWALL`).
+- `state`: `pending` (not checked yet), `ok`, `unavailable` (the firewall cannot be read, e.g. without `NET_ADMIN`; see `message`), `error` (a change failed; see `message`) or `off`.
+- `layers`: the chains rules are put in (`kind` is `ufw`, `iptables` or `nftables`) and the ports allowed there. Empty with `ok`: nothing on the server blocks incoming connections.
+- `ports`: the ports that should be open (the running listeners).
+
+### `POST /firewall/sync`
+Operator or admin. Checks the firewall now (for example right after `ufw reload`) and returns the same object.
+
 ## Telegram alerts
 
 Admin only. When a stream destination or DNS upstream goes down or comes back, or a forward cannot start, a message is sent to a Telegram chat. Alerts within 5 seconds of each other are sent as one message.

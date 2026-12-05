@@ -19,6 +19,8 @@ services:
     container_name: proxy-manager
     restart: always
     network_mode: host # Recommended for port/DNS forwards and performance
+    cap_add:
+      - NET_ADMIN      # lets proxy-manager allow forward ports in the host firewall
     env_file: .env     # see .env.example; set JWT_SECRET and the admin login
     volumes:
       - ./data:/app/data
@@ -42,6 +44,16 @@ With `network_mode: host`, ports added under **Forward → Port** and **Forward 
 ```
 
 Ports below 1024 need the `NET_BIND_SERVICE` capability, which the root user in the image has. On the host, stop `systemd-resolved`'s stub listener before using port 53.
+
+### Host firewall
+proxy-manager allows the listening port of every running port and DNS forward in the server's firewall, and removes the rule when the forward is deleted, stopped or moved to another port. This needs `network_mode: host` and `cap_add: [NET_ADMIN]` (or running the binary as root without Docker). With published ports (`ports:`), Docker's own rules decide what is reachable and this does not apply.
+
+- **ufw**: rules go at the end of `ufw-user-input`, after your own `ufw allow` / `ufw deny` rules, so a `ufw deny` for the same port still wins.
+- **iptables** (nf_tables or legacy) and **nftables**: rules go just before the first rule that drops or rejects everything (also when it sits in a chain that `INPUT` jumps to), or at the end of the chain when its policy is drop. A chain that lets everything in gets no rule.
+- Only rules with the comment `proxy-manager` are added or removed; your own rules are never changed.
+- The rules live in the kernel only. After a reboot, `ufw reload` or a firewall restart they are added again within 30 seconds (or click **Check again** under **Forward → Port / DNS**). `ufw status` does not list them; see them with `sudo iptables -S ufw-user-input` or `sudo nft list ruleset | grep proxy-manager`.
+- A cloud firewall (AWS security group, Hetzner/DigitalOcean firewall, ...) is outside the server: open the port there yourself.
+- Set `PROXY_MANAGER_FIREWALL=off` to turn this off; the rules added earlier are removed at the next start.
 
 ## Persistence
 It is crucial to mount the `/app/data` volume. This directory contains:

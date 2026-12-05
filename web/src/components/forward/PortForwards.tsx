@@ -28,6 +28,7 @@ import {
   AccessListField, BalanceField, BalanceSummary, CheckIntervalField, HealthLine, ListenerBadge,
 } from "./shared";
 import { useAgo } from "./health";
+import { FirewallMark, FirewallNotice } from "./Firewall";
 
 /** Destinations per list, as the server allows. */
 const MAX_TARGETS = 16;
@@ -157,6 +158,7 @@ export function PortForwards() {
         </div>
       </CardHeader>
       <CardContent>
+        <FirewallNotice />
         <Table>
           <TableHeader>
             <TableRow>
@@ -206,6 +208,7 @@ export function PortForwards() {
                 <TableCell>
                   <div className="flex flex-col gap-1.5">
                     <ListenerBadge status={s.status} error={s.error} />
+                    {s.status === "running" && <FirewallMark ports={[`${s.listen_port}/${s.protocol}`]} />}
                     {s.stats && <StatsLine stats={s.stats} udp={s.protocol === "udp"} />}
                   </div>
                 </TableCell>

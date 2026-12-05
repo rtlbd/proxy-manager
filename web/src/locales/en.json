@@ -469,7 +469,7 @@
     "otherwise": "otherwise",
     "unmatchedClosed": "Unmatched connections are closed",
     "empty": "No port forwards yet",
-    "dialogDescription": "The port opens on all addresses of this server. Allow it in your firewall, and publish it in Docker unless you use host networking.",
+    "dialogDescription": "The port opens on all addresses of this server and is allowed in the server's firewall automatically. With Docker, use host networking or publish the port.",
     "listenPort": "Listen port",
     "protocol": "Protocol",
     "defaultTarget": "Default destination",
@@ -535,6 +535,24 @@
     "upstreamsHint": "Each query goes to the best healthy upstream; if it fails, the next one is asked right away.",
     "checkName": "Health check name",
     "checkNameHint": "Every upstream is asked for this name; it must answer (NOERROR or NXDOMAIN) in time. A name that is not cached tests the upstream for real."
+  },
+  "firewall": {
+    "pending": "Firewall: checking…",
+    "managed": "Firewall ({{kinds}}): forward ports are allowed automatically",
+    "allowed": "Allowed now: {{ports}}",
+    "noneYet": "No forward is running, so no port is allowed.",
+    "nothingBlocks": "Firewall: nothing to open",
+    "nothingBlocksHint": "No firewall on this server blocks incoming connections. A cloud firewall (security group) still needs the port.",
+    "cloudHint": "Rules are removed when a forward is deleted. A cloud firewall (security group) is not changed.",
+    "unavailable": "Firewall: ports are not opened automatically",
+    "noAccess": "proxy-manager may not change the firewall. Run it as root; with Docker, use network_mode: host and cap_add: [NET_ADMIN].",
+    "error": "Firewall: a change failed",
+    "off": "Firewall: automatic opening is off",
+    "offHint": "PROXY_MANAGER_FIREWALL=off. Allow the forward ports in your firewall yourself.",
+    "checkNow": "Check again",
+    "checked": "Checked {{ago}}",
+    "portOpen": "Open in firewall",
+    "portNotOpen": "Not open in firewall yet"
   },
   "system": {
     "cpu": "CPU",

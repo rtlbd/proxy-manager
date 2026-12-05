@@ -42,7 +42,7 @@ Unlike traditional proxies, proxy-manager supports **zero-downtime configuration
 | **🔄 Zero-Downtime** | Dynamic architecture allows configuration changes without restarting the process. |
 | **🔒 SSL Automation** | **HTTP-01** and **DNS-01 (Wildcard)** support via Let's Encrypt. |
 | **🌐 Proxy Hosts** | Easy management of virtual hosts, path routing, and advanced rewriting. |
-| **↪️ Forward** | Domain **redirects**, **TCP/UDP** port forwarding with **SNI** routing, and **DNS** forwarding to DNS over TLS/HTTPS. |
+| **↪️ Forward** | Domain **redirects**, **TCP/UDP** port forwarding with **SNI** routing, and **DNS** forwarding to DNS over TLS/HTTPS. Forward ports are opened in the host firewall (ufw, iptables, nftables) automatically. |
 | **🧰 Tools** | SSL pre-flight for Let's Encrypt, DNS lookup against any server (UDP/TCP/DoT/DoH, repeat and compare), port check, HTTP tester, SSL inspector and a route tester. |
 | **🖥️ System** | OS, CPU, memory, disk and network usage of the server at a glance. |
 | **🛡️ Access Control** | Secure your services with IP Whitelists/Blacklists and Basic Authentication. |
@@ -77,6 +77,8 @@ services:
     container_name: proxy-manager
     restart: always
     network_mode: host # Recommended for performance & port/DNS forwards
+    cap_add:
+      - NET_ADMIN      # Allow forward ports in the host firewall (ufw/iptables/nftables)
     env_file: .env     # Admin login, JWT_SECRET and other settings
     volumes:
       - ./data:/app/data        # Database & Certs
