@@ -25,6 +25,8 @@ pub struct CreateHostReq {
     pub max_request_body_bytes: Option<i64>,
     pub redirect_to: Option<String>,
     pub redirect_status: Option<i64>,
+    /// Append the request path and query to the redirect URL (default true).
+    pub redirect_keep_path: Option<bool>,
     pub access_list_id: Option<i64>,
 }
 
@@ -75,6 +77,7 @@ pub struct HostRes {
     pub max_request_body_bytes: Option<i64>,
     pub redirect_to: Option<String>,
     pub redirect_status: u16,
+    pub redirect_keep_path: bool,
     pub locations: Vec<LocationRes>,
     pub access_list_id: Option<i64>,
     pub headers: Vec<HeaderRes>,
@@ -113,21 +116,73 @@ pub struct LogsQuery {
     pub lines: Option<usize>,
 }
 
+#[derive(Deserialize, Serialize, Clone)]
+pub struct SniRouteDto {
+    pub pattern: String,
+    pub forward_host: String,
+    pub forward_port: u16,
+}
+
 #[derive(Deserialize)]
 pub struct CreateStreamReq {
     pub listen_port: u16,
-    pub forward_host: String,
-    pub forward_port: u16,
     pub protocol: Option<String>,
+    /// Default target. May be left out for a TCP stream that has SNI routes.
+    pub forward_host: Option<String>,
+    pub forward_port: Option<u16>,
+    pub access_list_id: Option<i64>,
+    #[serde(default)]
+    pub sni_routes: Vec<SniRouteDto>,
 }
 
 #[derive(Serialize)]
 pub struct StreamRes {
     pub id: i64,
-    pub listen_port: i64,
-    pub forward_host: String,
-    pub forward_port: i64,
+    pub listen_port: u16,
     pub protocol: String,
+    pub forward_host: Option<String>,
+    pub forward_port: Option<u16>,
+    pub access_list_id: Option<i64>,
+    pub sni_routes: Vec<SniRouteDto>,
+    /// "running", "error" or "stopped"
+    pub status: String,
+    pub error: Option<String>,
+}
+
+#[derive(Deserialize)]
+pub struct CreateDnsForwardReq {
+    pub listen_port: u16,
+    /// "udp", "tcp" or "both" (default)
+    pub listen_protocol: Option<String>,
+    /// "udp", "tcp", "dot" or "doh"
+    pub upstream_type: String,
+    /// Host or IP address, or for "doh" the https:// URL
+    pub upstream: String,
+    pub upstream_port: Option<u16>,
+    /// DoT only: the name the server certificate must match (default: upstream)
+    pub tls_name: Option<String>,
+    pub access_list_id: Option<i64>,
+}
+
+#[derive(Serialize)]
+pub struct ListenerStatusRes {
+    pub protocol: String,
+    /// "running", "error" or "stopped"
+    pub status: String,
+    pub error: Option<String>,
+}
+
+#[derive(Serialize)]
+pub struct DnsForwardRes {
+    pub id: i64,
+    pub listen_port: u16,
+    pub listen_protocol: String,
+    pub upstream_type: String,
+    pub upstream: String,
+    pub upstream_port: Option<u16>,
+    pub tls_name: Option<String>,
+    pub access_list_id: Option<i64>,
+    pub listeners: Vec<ListenerStatusRes>,
 }
 
 #[derive(Deserialize)]

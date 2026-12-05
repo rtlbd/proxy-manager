@@ -18,7 +18,7 @@ services:
     image: ghcr.io/rtlbd/proxy-manager:latest
     container_name: proxy-manager
     restart: always
-    network_mode: host # Recommended for L4 streams and performance
+    network_mode: host # Recommended for port/DNS forwards and performance
     env_file: .env     # see .env.example; set JWT_SECRET and the admin login
     volumes:
       - ./data:/app/data
@@ -27,6 +27,21 @@ services:
 ```
 
 In `.env`, consider `RUST_LOG=warn` to reduce log noise in production.
+
+### Port and DNS forwards
+With `network_mode: host`, ports added under **Forward → Port** and **Forward → DNS** are reachable right away. If you publish ports instead, add each forward port to `ports:` and recreate the container, for example:
+
+```yaml
+    ports:
+      - "80:8080"
+      - "443:443"
+      - "2030:2030"
+      - "53:53/udp"   # DNS forward
+      - "53:53/tcp"
+      - "853:853"     # SNI port forward
+```
+
+Ports below 1024 need the `NET_BIND_SERVICE` capability, which the root user in the image has. On the host, stop `systemd-resolved`'s stub listener before using port 53.
 
 ## Persistence
 It is crucial to mount the `/app/data` volume. This directory contains:

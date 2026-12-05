@@ -27,6 +27,12 @@ export function useAccessLists() {
   });
 }
 
+/** Looks up the name of an access list, for tables. */
+export function useAccessListName() {
+  const { data: lists } = useAccessLists();
+  return (id: number | null) => (id === null ? null : lists?.find(l => l.id === id)?.name ?? `#${id}`);
+}
+
 export function useAddAccessList() {
   const queryClient = useQueryClient();
   return useMutation({

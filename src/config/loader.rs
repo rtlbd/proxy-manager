@@ -144,6 +144,7 @@ impl ConfigLoader {
                         max_request_body_bytes: to_u64_opt(row.max_request_body_bytes),
                         redirect_to: row.redirect_to,
                         redirect_status: row.redirect_status as u16,
+                        redirect_keep_path: row.redirect_keep_path,
                         access_list_id: row.access_list_id,
                         headers: host_headers,
                     },

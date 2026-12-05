@@ -14,6 +14,7 @@ pub struct HostRow {
     pub max_request_body_bytes: Option<i64>,
     pub redirect_to: Option<String>,
     pub redirect_status: i64,
+    pub redirect_keep_path: bool,
     pub access_list_id: Option<i64>,
     pub upstream_sni: Option<String>,
 }
@@ -55,6 +56,7 @@ pub struct UpsertHostParams<'a> {
     pub max_request_body_bytes: Option<i64>,
     pub redirect_to: Option<&'a str>,
     pub redirect_status: i64,
+    pub redirect_keep_path: bool,
     pub access_list_id: Option<i64>,
 }
 
@@ -190,8 +192,8 @@ pub async fn delete_header(pool: &DbPool, id: i64) -> Result<(), sqlx::Error> {
 pub async fn upsert_host(pool: &DbPool, params: UpsertHostParams<'_>) -> Result<(), sqlx::Error> {
     sqlx::query(
         r#"
-        INSERT INTO hosts (domain, target, scheme, ssl_forced, verify_ssl, upstream_sni, connection_timeout_ms, read_timeout_ms, write_timeout_ms, max_request_body_bytes, redirect_to, redirect_status, access_list_id)
-        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+        INSERT INTO hosts (domain, target, scheme, ssl_forced, verify_ssl, upstream_sni, connection_timeout_ms, read_timeout_ms, write_timeout_ms, max_request_body_bytes, redirect_to, redirect_status, redirect_keep_path, access_list_id)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
         ON CONFLICT(domain) DO UPDATE SET 
             target = excluded.target, 
             scheme = excluded.scheme,
@@ -204,6 +206,7 @@ pub async fn upsert_host(pool: &DbPool, params: UpsertHostParams<'_>) -> Result<
             max_request_body_bytes = excluded.max_request_body_bytes,
             redirect_to = excluded.redirect_to,
             redirect_status = excluded.redirect_status,
+            redirect_keep_path = excluded.redirect_keep_path,
             access_list_id = excluded.access_list_id
         "#,
     )
@@ -219,6 +222,7 @@ pub async fn upsert_host(pool: &DbPool, params: UpsertHostParams<'_>) -> Result<
     .bind(params.max_request_body_bytes)
     .bind(params.redirect_to)
     .bind(params.redirect_status)
+    .bind(params.redirect_keep_path)
     .bind(params.access_list_id)
     .execute(pool)
     .await?;

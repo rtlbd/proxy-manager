@@ -6,7 +6,7 @@ This guide provides detailed instructions on how to configure the various compon
 1. [Proxy Hosts](#1-proxy-hosts)
 2. [Locations & Path Routing](#2-locations--path-routing)
 3. [SSL Certificates](#3-ssl-certificates)
-4. [L4 Streams](#4-l4-streams)
+4. [Forward](#4-forward)
 5. [Access Control Lists](#5-access-control-lists)
 6. [Environment Variables](#6-environment-variables)
 
@@ -54,18 +54,47 @@ We support two types of Let's Encrypt challenges:
 - Requires a DNS Provider configuration (e.g., Cloudflare API Token).
 - Validation happens via DNS TXT records.
 
-## 4. L4 Streams
+## 4. Forward
+The **Forward** menu has three pages: **Redirect**, **Port** and **DNS**.
+
+### Redirect
+- **Domain**: the domain to send elsewhere (e.g., `old.example.com`). It must point to this server.
+- **Redirect to**: the `http://` or `https://` URL visitors go to.
+- **Status code**: `301`/`308` for a permanent move, `302`/`303`/`307` for a temporary one. `307` and `308` keep the request method (a `POST` stays a `POST`).
+- **Keep path**: add the request path and query to the URL. Turn it off to send everyone to exactly one page.
+- A proxy host that also has a redirect keeps its other settings when you remove the redirect.
+
+### Port
 Used for non-HTTP traffic.
 
-- **Listen Port**: The port on the proxy server.
-- **Protocol**: `TCP` or `UDP`.
-- **Forward Host**: The internal destination IP.
-- **Forward Port**: The internal destination port.
+- **Listen Port** and **Protocol** (`TCP` or `UDP`): where proxy-manager listens. TCP and UDP on the same port are separate forwards.
+- **Default destination**: host (IP or name) and port to forward to.
+- **SNI routes** (TCP only): send TLS connections to another destination by the server name the client asks for. Use `example.com` for one name or `*.example.com` for all its subdomains. When there are SNI routes, the default destination is optional: without it, connections that match no route are closed.
+- **Access list**: only the IP rules of the list apply (user/password entries are for websites only).
+
+Example: one port for several DNS over TLS servers. Listen on `853/TCP`, route `*.bka.sh` to `10.0.0.21:853` and `dns.example.com` to `10.0.0.22:853`.
+
+> **Note**: plain DNS clients cannot use a stream to a DoT server: port 53 speaks plain DNS and port 853 speaks TLS. Use a DNS forward for that.
+
+### DNS
+Turns this server into a DNS resolver that asks another one.
+
+- **Listen port** and **Listen on** (`UDP + TCP`, `UDP` or `TCP`): usually `53`, `UDP + TCP`.
+- **Upstream**: `DNS over TLS (DoT)`, `DNS over HTTPS (DoH)`, `DNS over UDP` or `DNS over TCP`.
+- **Public resolver**: fills in Cloudflare, Google or Quad9.
+- **Server** and port: the upstream's IP or name (port 853 for DoT, 53 otherwise). For DoH, the `https://` URL instead.
+- **TLS name** (DoT): the name on the server's certificate. Needed when the server is an IP address (`1.1.1.1` → `cloudflare-dns.com`).
+- **Access list**: who may ask. Restrict it if the port is reachable from the internet, or anyone can use your server as an open resolver.
+
+> **Port 53**: on many Linux servers `systemd-resolved` already listens on port 53. Stop it, or set `DNSStubListener=no` in `/etc/systemd/resolved.conf`, before adding a DNS forward on 53.
+
+### Publishing the ports
+With `network_mode: host`, forwards are reachable as soon as they are added. With published ports (`ports:` in `docker-compose.yml`), publish each forward port as well, for example `"53:53/udp"` and `"53:53/tcp"`, and recreate the container. Open the ports in your firewall too.
 
 ## 5. Access Control Lists
 Create an ACL to restrict access to your Proxy Hosts.
 
-- **IP Restrictions**: Add IPs to the list and set the action to `allow` or `deny`.
+- **IP Restrictions**: Add IPs to the list and set the action to `allow` or `deny`. Each rule is one exact address (ranges are not supported). The IP rules also apply to port and DNS forwards that use the list.
 - **Basic Auth**: Create users with usernames and passwords. Only authorized users can access the host.
 
 > **Note**: If both IP restrictions and Basic Auth are used, the user must satisfy both conditions (depending on implementation, usually Basic Auth is prompt after IP whitelist check).

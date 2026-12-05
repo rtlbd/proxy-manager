@@ -38,6 +38,7 @@ pub async fn list_hosts(
             verify_ssl: c.verify_ssl,
             redirect_to: c.redirect_to.clone(),
             redirect_status: c.redirect_status,
+            redirect_keep_path: c.redirect_keep_path,
             upstream_sni: c.upstream_sni.clone(),
             connection_timeout_ms: to_i64_opt(c.connection_timeout_ms),
             read_timeout_ms: to_i64_opt(c.read_timeout_ms),
@@ -89,6 +90,34 @@ pub async fn add_host(
     let ssl_forced = payload.ssl_forced.unwrap_or(false);
     let verify_ssl = payload.verify_ssl.unwrap_or(true);
     let redirect_status = payload.redirect_status.unwrap_or(301);
+    let redirect_to = payload
+        .redirect_to
+        .as_deref()
+        .map(str::trim)
+        .filter(|r| !r.is_empty());
+    if let Some(url) = redirect_to {
+        let parsed = reqwest::Url::parse(url).map_err(|_| {
+            AppError::BadRequest(format!("Redirect URL '{url}' is not a valid URL"))
+        })?;
+        if !matches!(parsed.scheme(), "http" | "https") || parsed.host_str().is_none() {
+            return Err(AppError::BadRequest(
+                "Redirect URL must start with http:// or https://".to_string(),
+            ));
+        }
+        if !matches!(redirect_status, 301 | 302 | 303 | 307 | 308) {
+            return Err(AppError::BadRequest(
+                "Redirect status must be 301, 302, 303, 307 or 308".to_string(),
+            ));
+        }
+    }
+    // Clients that do not know the option keep the saved value.
+    let redirect_keep_path = payload.redirect_keep_path.unwrap_or_else(|| {
+        state
+            .app_state
+            .get_host_config(&payload.domain)
+            .map(|c| c.redirect_keep_path)
+            .unwrap_or(true)
+    });
     let connection_timeout_ms = sanitize_optional_i64(payload.connection_timeout_ms);
     let read_timeout_ms = sanitize_optional_i64(payload.read_timeout_ms);
     let write_timeout_ms = sanitize_optional_i64(payload.write_timeout_ms);
@@ -111,8 +140,9 @@ pub async fn add_host(
             read_timeout_ms,
             write_timeout_ms,
             max_request_body_bytes,
-            redirect_to: payload.redirect_to.as_deref(),
+            redirect_to,
             redirect_status,
+            redirect_keep_path,
             access_list_id: payload.access_list_id,
         },
     )
@@ -120,7 +150,7 @@ pub async fn add_host(
 
     let action = if is_update { "update" } else { "create" };
     let details = format!(
-        "domain={}, target={}, scheme={}, ssl_forced={}, verify_ssl={}, upstream_sni={:?}, connection_timeout_ms={:?}, read_timeout_ms={:?}, write_timeout_ms={:?}, max_request_body_bytes={:?}, redirect_to={:?}, access_list_id={:?}",
+        "domain={}, target={}, scheme={}, ssl_forced={}, verify_ssl={}, upstream_sni={:?}, connection_timeout_ms={:?}, read_timeout_ms={:?}, write_timeout_ms={:?}, max_request_body_bytes={:?}, redirect_to={:?}, redirect_status={}, redirect_keep_path={}, access_list_id={:?}",
         payload.domain,
         payload.target,
         scheme,
@@ -131,7 +161,9 @@ pub async fn add_host(
         read_timeout_ms,
         write_timeout_ms,
         max_request_body_bytes,
-        payload.redirect_to,
+        redirect_to,
+        redirect_status,
+        redirect_keep_path,
         payload.access_list_id
     );
     let _ = db::insert_audit_log(

@@ -6,6 +6,21 @@ use pingora::prelude::*;
 
 pub struct RedirectFilter;
 
+/// The `Location` for a redirect: the target URL, followed by the request path
+/// and query when `keep_path` is set.
+fn redirect_url(target: &str, keep_path: bool, path: &str, query: Option<&str>) -> String {
+    if !keep_path {
+        return target.to_string();
+    }
+    let base = if target.ends_with('/') && path.starts_with('/') {
+        &target[..target.len() - 1]
+    } else {
+        target
+    };
+    let query = query.map(|q| format!("?{q}")).unwrap_or_default();
+    format!("{base}{path}{query}")
+}
+
 #[async_trait]
 impl ProxyFilter for RedirectFilter {
     async fn request_filter(
@@ -17,21 +32,13 @@ impl ProxyFilter for RedirectFilter {
             && let Some(redirect_target) = &host_config.redirect_to
         {
             let status = host_config.redirect_status;
-            let path = session.req_header().uri.path();
-            let query = session
-                .req_header()
-                .uri
-                .query()
-                .map(|q| format!("?{}", q))
-                .unwrap_or_default();
-
-            let target = if redirect_target.ends_with('/') && path.starts_with('/') {
-                &redirect_target[..redirect_target.len() - 1]
-            } else {
-                redirect_target
-            };
-
-            let new_url = format!("{}{}{}", target, path, query);
+            let uri = &session.req_header().uri;
+            let new_url = redirect_url(
+                redirect_target,
+                host_config.redirect_keep_path,
+                uri.path(),
+                uri.query(),
+            );
             let mut header = match ResponseHeader::build(status, Some(4)) {
                 Ok(h) => h,
                 Err(e) => {
@@ -65,5 +72,30 @@ impl ProxyFilter for RedirectFilter {
             return Ok(FilterResult::Handled);
         }
         Ok(FilterResult::Continue)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::redirect_url;
+
+    #[test]
+    fn keeps_path_and_query() {
+        assert_eq!(
+            redirect_url("https://new.example", true, "/a/b", Some("x=1")),
+            "https://new.example/a/b?x=1"
+        );
+        assert_eq!(
+            redirect_url("https://new.example/", true, "/a", None),
+            "https://new.example/a"
+        );
+    }
+
+    #[test]
+    fn fixed_target() {
+        assert_eq!(
+            redirect_url("https://new.example/landing", false, "/a/b", Some("x=1")),
+            "https://new.example/landing"
+        );
     }
 }

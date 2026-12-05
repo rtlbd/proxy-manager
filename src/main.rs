@@ -6,15 +6,16 @@ mod config;
 mod constants;
 mod db;
 mod error;
+mod forward;
 mod proxy;
 mod state;
-mod stream_manager;
+mod system;
 mod tls_manager;
 
+use crate::forward::ForwardManager;
 use crate::proxy::DynamicProxy;
 use crate::proxy::connection_filter::IpBlockConnectionFilter;
 use crate::state::AppState;
-use crate::stream_manager::StreamManager;
 use crate::tls_manager::SharedCertManager;
 use pingora::listeners::tls::TlsSettings;
 use pingora::prelude::*;
@@ -63,22 +64,28 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             }
         }
 
-        // Initialize the stream manager
-        let stream_manager = Arc::new(StreamManager::new(pool.clone()));
-        stream_manager.reload_streams().await; // Initial load
+        // Start the port and DNS forwards
+        let forward_manager = Arc::new(ForwardManager::new(
+            pool.clone(),
+            state_for_init.clone(),
+            crate::proxy::connection_filter::blocked_ips_from_env(),
+        ));
+        forward_manager.start_all().await;
 
         // 4. Start the API server (port 2030)
         let pool_for_api = pool.clone();
         let state_for_api = state_for_init.clone();
         let recorder_handle_for_api = recorder_handle.clone();
-        let stream_manager_for_api = stream_manager.clone(); // Clone for the API
+        let forward_manager_for_api = forward_manager.clone();
+        let system_monitor = system::SystemMonitor::start();
 
         tokio::spawn(async move {
             let app = api::router(
                 state_for_api,
                 pool_for_api,
                 recorder_handle_for_api,
-                stream_manager_for_api,
+                forward_manager_for_api,
+                system_monitor,
             );
             let listener =
                 match tokio::net::TcpListener::bind(constants::network::API_PORT_STR).await {

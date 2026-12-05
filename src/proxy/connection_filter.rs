@@ -8,21 +8,18 @@ pub struct IpBlockConnectionFilter {
     blocked_ips: HashSet<IpAddr>,
 }
 
+/// Addresses listed in `PROXY_MANAGER_BLOCKED_IPS` (comma separated).
+pub fn blocked_ips_from_env() -> HashSet<IpAddr> {
+    let raw = crate::config::env::var("BLOCKED_IPS", &["BLOCKED_IPS"]).unwrap_or_default();
+    raw.split(',')
+        .filter_map(|s| s.trim().parse::<IpAddr>().ok())
+        .map(|ip| ip.to_canonical())
+        .collect()
+}
+
 impl IpBlockConnectionFilter {
     pub fn from_env() -> Self {
-        let raw = crate::config::env::var("BLOCKED_IPS", &["BLOCKED_IPS"]).unwrap_or_default();
-
-        let blocked_ips = raw
-            .split(',')
-            .filter_map(|s| {
-                let trimmed = s.trim();
-                if trimmed.is_empty() {
-                    None
-                } else {
-                    trimmed.parse::<IpAddr>().ok()
-                }
-            })
-            .collect::<HashSet<_>>();
+        let blocked_ips = blocked_ips_from_env();
 
         if !blocked_ips.is_empty() {
             tracing::info!(
@@ -39,7 +36,7 @@ impl IpBlockConnectionFilter {
 impl ConnectionFilter for IpBlockConnectionFilter {
     async fn should_accept(&self, addr: Option<&SocketAddr>) -> bool {
         match addr {
-            Some(socket_addr) => !self.blocked_ips.contains(&socket_addr.ip()),
+            Some(socket_addr) => !self.blocked_ips.contains(&socket_addr.ip().to_canonical()),
             None => true,
         }
     }

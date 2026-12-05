@@ -41,6 +41,7 @@ pub async fn init_db(db_url: &str) -> Result<DbPool, Box<dyn Error>> {
             max_request_body_bytes INTEGER,
             redirect_to TEXT,
             redirect_status INTEGER NOT NULL DEFAULT 301,
+            redirect_keep_path BOOLEAN NOT NULL DEFAULT 1,
             access_list_id INTEGER,
             upstream_sni TEXT,
             FOREIGN KEY(access_list_id) REFERENCES access_lists(id)
@@ -59,6 +60,12 @@ pub async fn init_db(db_url: &str) -> Result<DbPool, Box<dyn Error>> {
     let _ = sqlx::query("ALTER TABLE hosts ADD COLUMN verify_ssl BOOLEAN NOT NULL DEFAULT 1")
         .execute(&pool)
         .await;
+
+    // Migration: add redirect_keep_path column
+    let _ =
+        sqlx::query("ALTER TABLE hosts ADD COLUMN redirect_keep_path BOOLEAN NOT NULL DEFAULT 1")
+            .execute(&pool)
+            .await;
 
     // Migration: add upstream_sni column
     let _ = sqlx::query("ALTER TABLE hosts ADD COLUMN upstream_sni TEXT")
@@ -122,15 +129,54 @@ pub async fn init_db(db_url: &str) -> Result<DbPool, Box<dyn Error>> {
         .execute(&pool)
         .await;
 
-    // Create the streams (TCP/UDP) table
+    // Streams (TCP/UDP port forwarding). One stream per port and protocol.
     sqlx::query(
         r#"
         CREATE TABLE IF NOT EXISTS streams (
             id INTEGER PRIMARY KEY AUTOINCREMENT,
-            listen_port INTEGER NOT NULL UNIQUE,
+            listen_port INTEGER NOT NULL,
+            protocol TEXT NOT NULL DEFAULT 'tcp',
+            forward_host TEXT,
+            forward_port INTEGER,
+            access_list_id INTEGER,
+            UNIQUE(listen_port, protocol)
+        );
+        "#,
+    )
+    .execute(&pool)
+    .await?;
+    migrate_streams_table(&pool).await?;
+
+    // SNI routes of TCP streams
+    sqlx::query(
+        r#"
+        CREATE TABLE IF NOT EXISTS stream_sni_routes (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            stream_id INTEGER NOT NULL,
+            pattern TEXT NOT NULL,
             forward_host TEXT NOT NULL,
             forward_port INTEGER NOT NULL,
-            protocol TEXT NOT NULL DEFAULT 'tcp'
+            UNIQUE(stream_id, pattern),
+            FOREIGN KEY(stream_id) REFERENCES streams(id) ON DELETE CASCADE
+        );
+        "#,
+    )
+    .execute(&pool)
+    .await?;
+
+    // DNS forwards
+    sqlx::query(
+        r#"
+        CREATE TABLE IF NOT EXISTS dns_forwards (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            listen_port INTEGER NOT NULL UNIQUE,
+            listen_protocol TEXT NOT NULL DEFAULT 'both'
+                CHECK(listen_protocol IN ('udp', 'tcp', 'both')),
+            upstream_type TEXT NOT NULL CHECK(upstream_type IN ('udp', 'tcp', 'dot', 'doh')),
+            upstream TEXT NOT NULL,
+            upstream_port INTEGER,
+            tls_name TEXT,
+            access_list_id INTEGER
         );
         "#,
     )
@@ -328,4 +374,38 @@ pub async fn init_db(db_url: &str) -> Result<DbPool, Box<dyn Error>> {
     .await;
 
     Ok(pool)
+}
+
+/// Databases from before v1.5 allowed one stream per port (TCP or UDP) and
+/// required a forward host. Rebuild the table with the current layout.
+async fn migrate_streams_table(pool: &DbPool) -> Result<(), sqlx::Error> {
+    let sql: Option<String> = sqlx::query_scalar(
+        "SELECT sql FROM sqlite_master WHERE type = 'table' AND name = 'streams'",
+    )
+    .fetch_optional(pool)
+    .await?;
+    let Some(sql) = sql else { return Ok(()) };
+    if sql.contains("UNIQUE(listen_port, protocol)") {
+        return Ok(());
+    }
+    tracing::info!("Upgrading the streams table (one stream per port and protocol)");
+    let mut tx = pool.begin().await?;
+    for statement in [
+        r#"CREATE TABLE streams_new (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            listen_port INTEGER NOT NULL,
+            protocol TEXT NOT NULL DEFAULT 'tcp',
+            forward_host TEXT,
+            forward_port INTEGER,
+            access_list_id INTEGER,
+            UNIQUE(listen_port, protocol)
+        )"#,
+        r#"INSERT INTO streams_new (id, listen_port, protocol, forward_host, forward_port)
+           SELECT id, listen_port, lower(protocol), forward_host, forward_port FROM streams"#,
+        "DROP TABLE streams",
+        "ALTER TABLE streams_new RENAME TO streams",
+    ] {
+        sqlx::query(statement).execute(&mut *tx).await?;
+    }
+    tx.commit().await
 }

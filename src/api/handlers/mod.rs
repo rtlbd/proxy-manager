@@ -10,4 +10,5 @@ pub mod certs;
 pub mod hosts;
 pub mod stats;
 pub mod streams;
+pub mod system;
 pub mod users;

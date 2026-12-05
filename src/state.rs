@@ -2,6 +2,7 @@ use arc_swap::ArcSwap;
 use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
 use std::fs;
+use std::net::IpAddr;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicU64, Ordering};
 
@@ -43,6 +44,9 @@ pub struct HostConfig {
     pub redirect_to: Option<String>,
     #[serde(default = "default_redirect_status")]
     pub redirect_status: u16,
+    /// Append the request path and query to `redirect_to`.
+    #[serde(default = "default_true")]
+    pub redirect_keep_path: bool,
     pub access_list_id: Option<i64>,
     #[serde(default)]
     pub headers: Vec<HeaderConfig>,
@@ -50,6 +54,10 @@ pub struct HostConfig {
 
 fn default_redirect_status() -> u16 {
     301
+}
+
+fn default_true() -> bool {
+    true
 }
 
 fn default_verify_ssl() -> bool {
@@ -64,6 +72,28 @@ pub struct AccessListConfig {
     pub name: String,
     pub clients: Vec<AccessListClientConfig>, // Basic Auth users
     pub ips: Vec<AccessListIpConfig>,
+}
+
+impl AccessListConfig {
+    /// Applies the IP rules: the first rule naming the address decides; when
+    /// none does, the address is refused if there are any "allow" rules.
+    /// This is the same decision the HTTP access filter makes.
+    pub fn allows_ip(&self, ip: IpAddr) -> bool {
+        let ip = ip.to_canonical();
+        let mut has_allow_rules = false;
+        for rule in &self.ips {
+            let is_allow = rule.action == "allow";
+            has_allow_rules |= is_allow;
+            let matches = match rule.ip.trim().parse::<IpAddr>() {
+                Ok(rule_ip) => rule_ip.to_canonical() == ip,
+                Err(_) => rule.ip.trim() == ip.to_string(),
+            };
+            if matches {
+                return is_allow;
+            }
+        }
+        !has_allow_rules
+    }
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -162,6 +192,12 @@ impl AppState {
         config.access_lists.get(&id).cloned()
     }
 
+    /// The IP decision of an access list, or `None` if the list does not exist.
+    pub fn access_list_allows_ip(&self, id: i64, ip: IpAddr) -> Option<bool> {
+        let config = self.config.load();
+        config.access_lists.get(&id).map(|list| list.allows_ip(ip))
+    }
+
     /// Looks up the header list for a given host ID.
     pub fn get_headers(&self, host_id: i64) -> Vec<HeaderConfig> {
         let config = self.config.load();
@@ -176,5 +212,61 @@ impl AppState {
     /// Update the error template
     pub fn update_error_template(&self, new_template: String) {
         self.error_template.store(Arc::new(new_template));
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn list(rules: &[(&str, &str)]) -> AccessListConfig {
+        AccessListConfig {
+            id: 1,
+            name: "t".into(),
+            clients: vec![],
+            ips: rules
+                .iter()
+                .map(|(ip, action)| AccessListIpConfig {
+                    ip: ip.to_string(),
+                    action: action.to_string(),
+                })
+                .collect(),
+        }
+    }
+
+    fn ip(s: &str) -> IpAddr {
+        s.parse().unwrap()
+    }
+
+    #[test]
+    fn empty_list_allows_everyone() {
+        assert!(list(&[]).allows_ip(ip("1.2.3.4")));
+    }
+
+    #[test]
+    fn deny_rules_only() {
+        let l = list(&[("1.2.3.4", "deny")]);
+        assert!(!l.allows_ip(ip("1.2.3.4")));
+        assert!(l.allows_ip(ip("5.6.7.8")));
+    }
+
+    #[test]
+    fn allow_rules_refuse_others() {
+        let l = list(&[("1.2.3.4", "allow"), ("9.9.9.9", "deny")]);
+        assert!(l.allows_ip(ip("1.2.3.4")));
+        assert!(!l.allows_ip(ip("9.9.9.9")));
+        assert!(!l.allows_ip(ip("5.6.7.8")));
+    }
+
+    #[test]
+    fn first_matching_rule_wins() {
+        let l = list(&[("1.2.3.4", "deny"), ("1.2.3.4", "allow")]);
+        assert!(!l.allows_ip(ip("1.2.3.4")));
+    }
+
+    #[test]
+    fn ipv4_mapped_addresses_match() {
+        let l = list(&[("1.2.3.4", "allow")]);
+        assert!(l.allows_ip(ip("::ffff:1.2.3.4")));
     }
 }
