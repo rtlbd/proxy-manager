@@ -44,6 +44,7 @@ Unlike traditional proxies, proxy-manager supports **zero-downtime configuration
 | **📡 L4 Streams** | **TCP/UDP** forwarding for databases, game servers, and other non-HTTP services. |
 | **🛡️ Access Control** | Secure your services with IP Whitelists/Blacklists and Basic Authentication. |
 | **📊 Real-time Stats** | Live traffic monitoring, status codes, and historical data visualization. |
+| **📱 Mobile Friendly** | Responsive dashboard that works on phones, tablets and desktops. |
 | **🐳 Docker Ready** | Single-container deployment with a lightweight footprint. |
 
 ## 🚀 Quick Start

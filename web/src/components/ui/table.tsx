@@ -2,18 +2,65 @@ import * as React from "react"
 
 import { cn } from "@/lib/utils"
 
-const Table = React.forwardRef<
-  HTMLTableElement,
-  React.HTMLAttributes<HTMLTableElement>
->(({ className, ...props }, ref) => (
-  <div className="relative w-full overflow-auto">
-    <table
-      ref={ref}
-      className={cn("w-full caption-bottom text-sm", className)}
-      {...props}
-    />
-  </div>
-))
+interface TableProps extends React.HTMLAttributes<HTMLTableElement> {
+  /** Show rows as stacked cards on small screens (default: true). */
+  stackOnMobile?: boolean
+}
+
+/**
+ * Copies each header cell's text onto the body cells of the same column as
+ * `data-label`, so the stacked mobile layout can show column names.
+ */
+function labelCells(table: HTMLTableElement) {
+  const headerRow = table.tHead?.rows[0]
+  if (!headerRow) return
+  const labels: string[] = []
+  for (const th of Array.from(headerRow.cells)) {
+    const text = th.textContent?.trim() ?? ""
+    for (let i = 0; i < th.colSpan; i++) labels.push(text)
+  }
+  for (const body of Array.from(table.tBodies)) {
+    for (const row of Array.from(body.rows)) {
+      let col = 0
+      for (const cell of Array.from(row.cells)) {
+        const label = cell.colSpan === 1 ? labels[col] : undefined
+        if (label) {
+          if (cell.getAttribute("data-label") !== label) cell.setAttribute("data-label", label)
+        } else if (cell.hasAttribute("data-label")) {
+          cell.removeAttribute("data-label")
+        }
+        col += cell.colSpan
+      }
+    }
+  }
+}
+
+const Table = React.forwardRef<HTMLTableElement, TableProps>(
+  ({ className, stackOnMobile = true, ...props }, ref) => {
+    const innerRef = React.useRef<HTMLTableElement>(null)
+    React.useImperativeHandle(ref, () => innerRef.current as HTMLTableElement)
+
+    React.useLayoutEffect(() => {
+      const table = innerRef.current
+      if (!table || !stackOnMobile) return
+      labelCells(table)
+      const observer = new MutationObserver(() => labelCells(table))
+      observer.observe(table, { childList: true, subtree: true, characterData: true })
+      return () => observer.disconnect()
+    }, [stackOnMobile])
+
+    return (
+      <div className="relative w-full overflow-auto">
+        <table
+          ref={innerRef}
+          data-stack={stackOnMobile ? "" : undefined}
+          className={cn("w-full caption-bottom text-sm", className)}
+          {...props}
+        />
+      </div>
+    )
+  }
+)
 Table.displayName = "Table"
 
 const TableHeader = React.forwardRef<

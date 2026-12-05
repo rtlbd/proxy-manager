@@ -56,14 +56,14 @@ export function HostsTab() {
                 <CardTitle>{t('hosts.title')}</CardTitle>
                 <CardDescription>{t('hosts.description')}</CardDescription>
               </div>
-              <div className="flex items-center gap-2">
+              <div className="flex w-full items-center gap-2 md:w-auto">
                 <Input
                   placeholder={t('hosts.searchDomains')}
-                  className="w-[200px]"
+                  className="min-w-0 flex-1 md:w-[200px] md:flex-none"
                   value={searchQuery}
                   onChange={(e) => setSearchQuery(e.target.value)}
                 />
-                <Button variant="outline" size="icon" onClick={() => refetch()} disabled={isLoading}>
+                <Button variant="outline" size="icon" className="shrink-0" onClick={() => refetch()} disabled={isLoading}>
                   <RefreshCw className={`h-4 w-4 ${isLoading ? 'animate-spin' : ''}`} />
                 </Button>
                 {canManageHosts && (

@@ -240,7 +240,7 @@ export function AccessListsTab() {
                                <Label className="text-xs">{t('access.ipAddress')}</Label>
                                <Input value={newIp} onChange={e => setNewIp(e.target.value)} placeholder="1.2.3.4" />
                            </div>
-                           <div className="grid gap-1 w-[80px]">
+                           <div className="grid gap-1 w-[96px] shrink-0">
                                <Label className="text-xs">{t('access.action')}</Label>
                                <Select value={newIpAction} onValueChange={v => setNewIpAction(v as any)}>
                                    <SelectTrigger className="h-10"><SelectValue/></SelectTrigger>

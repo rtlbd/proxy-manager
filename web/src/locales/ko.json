@@ -6,7 +6,8 @@
     "mainSubtitle": "고성능 Rust 기반 프록시 엔진",
     "logout": "로그아웃",
     "selectLanguage": "언어 선택",
-    "toggleTheme": "테마 변경"
+    "toggleTheme": "테마 변경",
+    "menu": "메뉴"
   },
   "login": {
     "username": "사용자 이름",

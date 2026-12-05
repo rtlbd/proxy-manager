@@ -129,3 +129,86 @@
     @apply bg-background text-foreground;
   }
 }
+/* --- Responsive layout --------------------------------------------------- */
+
+:root {
+  --card-pad: 1rem;
+}
+
+@media (width >= 40rem) {
+  :root {
+    --card-pad: 1.5rem;
+  }
+}
+
+/*
+ * Tables become a stack of cards on phones: the header row is hidden and each
+ * cell shows its column name (data-label, filled in by <Table>) on the left.
+ */
+@media (width < 48rem) {
+  table[data-stack] > thead {
+    display: none;
+  }
+
+  table[data-stack],
+  table[data-stack] > tbody,
+  table[data-stack] > tbody > tr,
+  table[data-stack] > tbody > tr > td {
+    display: block;
+    width: 100%;
+    max-width: none;
+  }
+
+  table[data-stack] > tbody > tr {
+    margin-bottom: 0.75rem;
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    padding: 0.25rem 0.75rem;
+  }
+
+  table[data-stack] > tbody > tr:last-child {
+    margin-bottom: 0;
+    border-bottom-width: 1px;
+  }
+
+  table[data-stack] > tbody > tr > td {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 1rem;
+    min-height: 2.5rem;
+    padding: 0.375rem 0;
+    text-align: right;
+    overflow-wrap: anywhere;
+  }
+
+  table[data-stack] > tbody > tr > td + td {
+    border-top: 1px dashed var(--border);
+  }
+
+  table[data-stack] > tbody > tr > td[data-label]::before {
+    content: attr(data-label);
+    flex-shrink: 0;
+    max-width: 45%;
+    text-align: left;
+    font-size: 0.75rem;
+    font-weight: 500;
+    color: var(--muted-foreground);
+  }
+
+  /* Cell content keeps its own layout, pushed to the right. */
+  table[data-stack] > tbody > tr > td > * {
+    min-width: 0;
+    margin-left: auto;
+  }
+
+  /* Full-width rows such as "No items found". */
+  table[data-stack] > tbody > tr > td[colspan]:not([colspan="1"]) {
+    justify-content: center;
+    text-align: center;
+  }
+
+  table[data-stack] > tbody > tr > td[colspan]:not([colspan="1"]) > * {
+    margin-left: 0;
+  }
+}

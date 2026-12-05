@@ -6,7 +6,8 @@
     "mainSubtitle": "Motore proxy ad alte prestazioni basato su Rust",
     "logout": "Esci",
     "selectLanguage": "Seleziona lingua",
-    "toggleTheme": "Cambia tema"
+    "toggleTheme": "Cambia tema",
+    "menu": "Menu"
   },
   "login": {
     "username": "Nome utente",

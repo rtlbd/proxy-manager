@@ -6,7 +6,8 @@
     "mainSubtitle": "High performance Rust-based proxy engine",
     "logout": "Logout",
     "selectLanguage": "Select language",
-    "toggleTheme": "Toggle theme"
+    "toggleTheme": "Toggle theme",
+    "menu": "Menu"
   },
   "login": {
     "username": "Username",

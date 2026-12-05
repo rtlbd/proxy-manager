@@ -27,50 +27,50 @@ export function DashboardTab() {
 
   return (
     <div className="space-y-4">
-      <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-4">
+      <div className="grid grid-cols-2 gap-3 sm:gap-4 lg:grid-cols-4">
         <Card>
-          <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
-            <CardTitle className="text-sm font-medium">{t('dashboard.totalRequests')}</CardTitle>
-            <Activity className="h-4 w-4 text-muted-foreground" />
+          <CardHeader className="flex flex-row items-start justify-between gap-2 space-y-0 pb-2">
+            <CardTitle className="text-xs font-medium leading-snug sm:text-sm">{t('dashboard.totalRequests')}</CardTitle>
+            <Activity className="h-4 w-4 shrink-0 text-muted-foreground" />
           </CardHeader>
           <CardContent>
-            <div className="text-2xl font-bold">{realtime?.requests.toLocaleString() ?? "-"}</div>
+            <div className="truncate text-xl font-bold sm:text-2xl">{realtime?.requests.toLocaleString() ?? "-"}</div>
             <p className="text-xs text-muted-foreground">
               {t('dashboard.sinceRestart')}
             </p>
           </CardContent>
         </Card>
         <Card>
-          <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
-            <CardTitle className="text-sm font-medium">{t('dashboard.dataTransfer')}</CardTitle>
-            <HardDrive className="h-4 w-4 text-muted-foreground" />
+          <CardHeader className="flex flex-row items-start justify-between gap-2 space-y-0 pb-2">
+            <CardTitle className="text-xs font-medium leading-snug sm:text-sm">{t('dashboard.dataTransfer')}</CardTitle>
+            <HardDrive className="h-4 w-4 shrink-0 text-muted-foreground" />
           </CardHeader>
           <CardContent>
-            <div className="text-2xl font-bold">{formatBytes(realtime?.bytes ?? 0)}</div>
+            <div className="truncate text-xl font-bold sm:text-2xl">{formatBytes(realtime?.bytes ?? 0)}</div>
             <p className="text-xs text-muted-foreground">
               {t('dashboard.totalBandwidth')}
             </p>
           </CardContent>
         </Card>
         <Card>
-          <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
-            <CardTitle className="text-sm font-medium">{t('dashboard.successRate')}</CardTitle>
-            <ShieldCheck className="h-4 w-4 text-muted-foreground" />
+          <CardHeader className="flex flex-row items-start justify-between gap-2 space-y-0 pb-2">
+            <CardTitle className="text-xs font-medium leading-snug sm:text-sm">{t('dashboard.successRate')}</CardTitle>
+            <ShieldCheck className="h-4 w-4 shrink-0 text-muted-foreground" />
           </CardHeader>
           <CardContent>
-            <div className="text-2xl font-bold text-green-600 dark:text-green-400">{realtime?.status_2xx.toLocaleString() ?? "-"}</div>
+            <div className="truncate text-xl font-bold sm:text-2xl text-green-600 dark:text-green-400">{realtime?.status_2xx.toLocaleString() ?? "-"}</div>
             <p className="text-xs text-muted-foreground">
               {t('dashboard.successfulResponses')}
             </p>
           </CardContent>
         </Card>
         <Card>
-          <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
-            <CardTitle className="text-sm font-medium">{t('dashboard.errors')}</CardTitle>
-            <AlertTriangle className="h-4 w-4 text-muted-foreground" />
+          <CardHeader className="flex flex-row items-start justify-between gap-2 space-y-0 pb-2">
+            <CardTitle className="text-xs font-medium leading-snug sm:text-sm">{t('dashboard.errors')}</CardTitle>
+            <AlertTriangle className="h-4 w-4 shrink-0 text-muted-foreground" />
           </CardHeader>
           <CardContent>
-            <div className="text-2xl font-bold text-red-600 dark:text-red-400">
+            <div className="truncate text-xl font-bold sm:text-2xl text-red-600 dark:text-red-400">
               {((realtime?.status_4xx ?? 0) + (realtime?.status_5xx ?? 0)).toLocaleString()}
             </div>
             <p className="text-xs text-muted-foreground">
@@ -80,13 +80,13 @@ export function DashboardTab() {
         </Card>
       </div>
 
-      <Card className="col-span-4">
+      <Card>
         <CardHeader>
           <CardTitle>{t('dashboard.trafficOverview')}</CardTitle>
           <CardDescription>{t('dashboard.requestsPerMinute')}</CardDescription>
         </CardHeader>
-        <CardContent className="pl-2">
-          <div className="h-[300px]">
+        <CardContent className="pl-0 sm:pl-2">
+          <div className="h-[220px] sm:h-[300px]">
             <ResponsiveContainer width="100%" height="100%">
               <AreaChart data={history ?? []}>
                 <defs>
@@ -95,8 +95,8 @@ export function DashboardTab() {
                     <stop offset="95%" stopColor="#8884d8" stopOpacity={0}/>
                   </linearGradient>
                 </defs>
-                <XAxis dataKey="time" fontSize={12} tickLine={false} axisLine={false} />
-                <YAxis fontSize={12} tickLine={false} axisLine={false} />
+                <XAxis dataKey="time" fontSize={12} tickLine={false} axisLine={false} minTickGap={24} />
+                <YAxis fontSize={12} tickLine={false} axisLine={false} width={40} />
                 <CartesianGrid strokeDasharray="3 3" vertical={false} />
                 <Tooltip />
                 <Area type="monotone" dataKey="total_requests" stroke="#8884d8" fillOpacity={1} fill="url(#colorReqs)" />

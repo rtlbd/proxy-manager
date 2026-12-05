@@ -18,7 +18,7 @@ export function LogsTab() {
         </CardDescription>
       </CardHeader>
       <CardContent>
-        <div className="h-[500px] overflow-y-auto font-mono text-xs space-y-1 p-2 bg-zinc-950 rounded border border-zinc-800">
+        <div className="h-[60dvh] overflow-y-auto sm:h-[500px] font-mono text-xs space-y-1 p-2 bg-zinc-950 rounded border border-zinc-800">
           {!logs || logs.length === 0 ? (
              <div className="text-zinc-500 italic">{t('logs.noLogs')}</div>
           ) : (

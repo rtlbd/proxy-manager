@@ -185,7 +185,7 @@ export function AuditLogsTab() {
             <Loader2 className="h-8 w-8 animate-spin text-muted-foreground" />
           </div>
         ) : (
-          <div className="rounded-md border">
+          <div className="rounded-md border max-md:border-0">
             <Table>
               <TableHeader>
                 <TableRow>

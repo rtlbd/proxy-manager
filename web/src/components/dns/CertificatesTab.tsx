@@ -99,7 +99,7 @@ function IssuedCertificates() {
 
   return (
     <div className="space-y-4">
-      <div className="flex justify-between items-center">
+      <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
         <div>
           <h2 className="text-lg font-semibold">{t('certificates.issuedCertificates')}</h2>
           <p className="text-sm text-muted-foreground">
@@ -171,7 +171,7 @@ function IssuedCertificates() {
         </Dialog>
       </div>
 
-      <div className="rounded-md border">
+      <div className="rounded-md border max-md:border-0">
         <Table>
           <TableHeader>
             <TableRow>
@@ -283,7 +283,7 @@ function DnsProviders() {
 
   return (
     <div className="space-y-4">
-      <div className="flex justify-between items-center">
+      <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
         <div>
           <h2 className="text-lg font-semibold">{t('certificates.dnsProviders')}</h2>
           <p className="text-sm text-muted-foreground">
@@ -352,7 +352,7 @@ function DnsProviders() {
         </Dialog>
       </div>
 
-      <div className="rounded-md border">
+      <div className="rounded-md border max-md:border-0">
         <Table>
           <TableHeader>
             <TableRow>

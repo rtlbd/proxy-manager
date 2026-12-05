@@ -55,12 +55,12 @@ export function SettingsTab() {
         <CardContent>
           <div className="grid gap-4">
             <Textarea 
-              className="font-mono min-h-[400px]" 
+              className="font-mono min-h-[300px] sm:min-h-[400px]" 
               value={html} 
               onChange={(e: React.ChangeEvent<HTMLTextAreaElement>) => setHtml(e.target.value)} 
               placeholder="<html>...</html>"
             />
-            <div className="flex justify-end gap-2">
+            <div className="flex flex-wrap justify-end gap-2">
               <Button variant="outline" onClick={fetchErrorPage} disabled={loading}>
                 <RefreshCw className={`mr-2 h-4 w-4 ${loading ? 'animate-spin' : ''}`} />
                 {t('settings.reset')}
