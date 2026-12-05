@@ -32,7 +32,7 @@ Releases are automated with [release-please](https://github.com/googleapis/relea
 1. **Commits**: Every merge to `main` is read by release-please. Commit messages follow [Conventional Commits](https://www.conventionalcommits.org/) (`feat:`, `fix:`, `feat!:` …), which the PR title check enforces.
 2. **Release PR**: release-please opens (and keeps updating) a release PR that bumps the version in `Cargo.toml`, `web/package.json` and `.github/version.json`.
 3. **Release**: Merging that PR creates the `vX.Y.Z` tag and GitHub Release.
-4. **Docker image**: The release workflow then builds the image for `amd64` and `arm64` and pushes it to the GitHub Container Registry as `ghcr.io/rtlbd/proxy-manager:X.Y.Z`. Every push to `main` also publishes `latest` and a short-SHA tag.
+4. **Docker image**: The release workflow then builds the image for `amd64` and `arm64` (each natively, on its own GitHub runner, in parallel) and pushes it to the GitHub Container Registry as `ghcr.io/rtlbd/proxy-manager:X.Y.Z`. Every push to `main` also publishes `latest` and a short-SHA tag.
 
 Configuration lives in `.github/`:
 - `.github/release.json`: release-please settings (release type, which files carry the version, changelog disabled).
