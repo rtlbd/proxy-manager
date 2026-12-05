@@ -1,8 +1,11 @@
-//! Layer 4 port forwarding: TCP (optionally routed by TLS SNI) and UDP.
+//! Layer 4 port forwarding: TCP (optionally routed by TLS SNI, with several
+//! destinations to choose from) and UDP.
 
+use super::health::{Balancer, Member, Source};
 use super::sni::{self, SniRouter};
 use super::{Guard, Target};
 use crate::constants::forward as limits;
+use serde::Serialize;
 use std::collections::HashMap;
 use std::io;
 use std::net::SocketAddr;
@@ -10,20 +13,137 @@ use std::pin::Pin;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::task::{Context, Poll};
-use std::time::Duration;
+use std::time::{Duration, SystemTime, UNIX_EPOCH};
 use tokio::io::{AsyncRead, AsyncWrite, AsyncWriteExt, ReadBuf};
 use tokio::net::{TcpListener, TcpStream, UdpSocket, lookup_host};
 use tokio::sync::mpsc;
 use tokio::task::JoinSet;
 use tokio::time::{Instant, sleep, sleep_until, timeout};
 
+fn unix_now() -> u64 {
+    SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map(|d| d.as_secs())
+        .unwrap_or(0)
+}
+
 /// A running TCP or UDP stream.
 pub struct StreamSpec {
     pub listen_port: u16,
     /// Where connections go when no SNI route matches (or there are no routes).
-    pub default_target: Option<Target>,
-    pub routes: SniRouter<Target>,
+    pub default: Option<Balancer<Target>>,
+    pub routes: SniRouter<Balancer<Target>>,
+    /// Every destination once, with its health (shared by the balancers).
+    pub members: Vec<(Target, Arc<Member>)>,
     pub access_list_id: Option<i64>,
+    pub counters: Arc<Counters>,
+}
+
+impl StreamSpec {
+    pub fn member(&self, target: &Target) -> Option<&Arc<Member>> {
+        self.members
+            .iter()
+            .find(|(t, _)| t == target)
+            .map(|(_, m)| m)
+    }
+
+    /// Opens (and closes) a TCP connection to every destination at the same time.
+    pub async fn check_all(self: &Arc<Self>) {
+        let mut checks = JoinSet::new();
+        for i in 0..self.members.len() {
+            let spec = self.clone();
+            checks.spawn(async move {
+                let (target, member) = &spec.members[i];
+                check_target(target, member).await;
+            });
+        }
+        while checks.join_next().await.is_some() {}
+    }
+}
+
+/// One health check: the destination must accept a TCP connection in time.
+pub async fn check_target(target: &Target, member: &Member) {
+    let started = Instant::now();
+    match timeout(
+        Duration::from_secs(limits::CHECK_TIMEOUT_SECS),
+        TcpStream::connect(target.addr()),
+    )
+    .await
+    {
+        Ok(Ok(_)) => member.success(started.elapsed(), Source::Check),
+        Ok(Err(e)) => member.failure(e.to_string(), Source::Check),
+        Err(_) => member.failure("connection timed out", Source::Check),
+    }
+}
+
+/// Checks the destinations of a TCP stream every `every` until cancelled.
+pub async fn monitor(spec: Arc<StreamSpec>, every: Duration) {
+    loop {
+        spec.check_all().await;
+        sleep(every).await;
+    }
+}
+
+/// Live traffic counters of one stream.
+#[derive(Default)]
+pub struct Counters {
+    active: AtomicU64,
+    total: AtomicU64,
+    failed: AtomicU64,
+    bytes_in: AtomicU64,
+    bytes_out: AtomicU64,
+    last_at: AtomicU64,
+    last_reply: AtomicU64,
+}
+
+/// What the dashboard shows about a stream's traffic.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize)]
+pub struct Stats {
+    /// Open TCP connections or UDP sessions.
+    pub active: u64,
+    /// Connections or sessions since the stream started.
+    pub total: u64,
+    /// Connections that could not reach any destination (TCP).
+    pub failed: u64,
+    /// Bytes sent by clients, and bytes sent back to them.
+    pub bytes_in: u64,
+    pub bytes_out: u64,
+    /// Unix time of the newest connection or session.
+    pub last_at: Option<u64>,
+    /// Unix time of the newest datagram from the destination (UDP).
+    pub last_reply: Option<u64>,
+}
+
+impl Counters {
+    pub fn stats(&self) -> Stats {
+        let time = |a: &AtomicU64| Some(a.load(Ordering::Relaxed)).filter(|t| *t > 0);
+        Stats {
+            active: self.active.load(Ordering::Relaxed),
+            total: self.total.load(Ordering::Relaxed),
+            failed: self.failed.load(Ordering::Relaxed),
+            bytes_in: self.bytes_in.load(Ordering::Relaxed),
+            bytes_out: self.bytes_out.load(Ordering::Relaxed),
+            last_at: time(&self.last_at),
+            last_reply: time(&self.last_reply),
+        }
+    }
+
+    /// Counts a new connection; it stays active until the guard is dropped.
+    fn open(self: &Arc<Self>) -> ActiveGuard {
+        self.active.fetch_add(1, Ordering::Relaxed);
+        self.total.fetch_add(1, Ordering::Relaxed);
+        self.last_at.store(unix_now(), Ordering::Relaxed);
+        ActiveGuard(self.clone())
+    }
+}
+
+/// Keeps a connection counted as active, also when its task is cancelled.
+struct ActiveGuard(Arc<Counters>);
+
+impl Drop for ActiveGuard {
+    fn drop(&mut self) {
+        self.0.active.fetch_sub(1, Ordering::Relaxed);
+    }
 }
 
 // ---------------------------------------------------------------- TCP
@@ -57,8 +177,8 @@ pub async fn serve_tcp(listener: TcpListener, spec: Arc<StreamSpec>, guard: Guar
 async fn handle_tcp(mut client: TcpStream, peer: SocketAddr, spec: &StreamSpec) {
     let _ = client.set_nodelay(true);
 
-    let (target, first_bytes) = if spec.routes.is_empty() {
-        (spec.default_target.as_ref(), Vec::new())
+    let (balancer, first_bytes) = if spec.routes.is_empty() {
+        (spec.default.as_ref(), Vec::new())
     } else {
         let hello =
             sni::read_client_hello(&mut client, Duration::from_secs(limits::SNI_WAIT_SECS)).await;
@@ -69,7 +189,7 @@ async fn handle_tcp(mut client: TcpStream, peer: SocketAddr, spec: &StreamSpec) 
             .sni
             .as_deref()
             .and_then(|name| spec.routes.lookup(name));
-        if routed.is_none() && spec.default_target.is_none() {
+        if routed.is_none() && spec.default.is_none() {
             tracing::debug!(
                 "Stream :{}/tcp: no route for {} (SNI {:?}), closing",
                 spec.listen_port,
@@ -78,48 +198,33 @@ async fn handle_tcp(mut client: TcpStream, peer: SocketAddr, spec: &StreamSpec) 
             );
             return;
         }
-        (routed.or(spec.default_target.as_ref()), hello.buf)
+        (routed.or(spec.default.as_ref()), hello.buf)
     };
-    let Some(target) = target else { return };
+    let Some(balancer) = balancer else { return };
+    let _active = spec.counters.open();
 
-    let addr = target.addr();
-    let mut upstream = match timeout(
-        Duration::from_secs(limits::CONNECT_TIMEOUT_SECS),
-        TcpStream::connect(&addr),
-    )
-    .await
-    {
-        Ok(Ok(stream)) => stream,
-        Ok(Err(e)) => {
-            tracing::warn!(
-                "Stream :{}/tcp: cannot reach {}: {}",
-                spec.listen_port,
-                addr,
-                e
-            );
-            return;
-        }
-        Err(_) => {
-            tracing::warn!(
-                "Stream :{}/tcp: connecting to {} timed out",
-                spec.listen_port,
-                addr
-            );
-            return;
-        }
+    let Some((mut upstream, target)) = connect_first(balancer, spec.listen_port).await else {
+        spec.counters.failed.fetch_add(1, Ordering::Relaxed);
+        return;
     };
     let _ = upstream.set_nodelay(true);
-    if !first_bytes.is_empty() && upstream.write_all(&first_bytes).await.is_err() {
-        return;
+    if !first_bytes.is_empty() {
+        if upstream.write_all(&first_bytes).await.is_err() {
+            return;
+        }
+        spec.counters
+            .bytes_in
+            .fetch_add(first_bytes.len() as u64, Ordering::Relaxed);
     }
 
     let idle = Duration::from_secs(limits::TCP_IDLE_TIMEOUT_SECS);
-    match copy_until_idle(client, upstream, idle).await {
+    let counted = Some(spec.counters.clone());
+    match copy_counted(client, upstream, idle, counted).await {
         Some(Ok((up, down))) => tracing::debug!(
             "Stream :{}/tcp: {} -> {} closed ({} bytes up, {} down)",
             spec.listen_port,
             peer,
-            addr,
+            target,
             up,
             down
         ),
@@ -128,8 +233,39 @@ async fn handle_tcp(mut client: TcpStream, peer: SocketAddr, spec: &StreamSpec) 
     }
 }
 
+/// Connects to the first destination that accepts, in the balancer's order.
+async fn connect_first(balancer: &Balancer<Target>, port: u16) -> Option<(TcpStream, Target)> {
+    let order = balancer.order();
+    for (i, (target, member)) in order.iter().enumerate() {
+        // Leave time for the others when this one does not answer.
+        let limit = if i + 1 < order.len() {
+            limits::ATTEMPT_CONNECT_SECS
+        } else {
+            limits::CONNECT_TIMEOUT_SECS
+        };
+        let addr = target.addr();
+        let started = Instant::now();
+        match timeout(Duration::from_secs(limit), TcpStream::connect(&addr)).await {
+            Ok(Ok(stream)) => {
+                member.success(started.elapsed(), Source::Traffic);
+                return Some((stream, target.clone()));
+            }
+            Ok(Err(e)) => {
+                tracing::warn!("Stream :{}/tcp: cannot reach {}: {}", port, addr, e);
+                member.failure(e.to_string(), Source::Traffic);
+            }
+            Err(_) => {
+                tracing::warn!("Stream :{}/tcp: connecting to {} timed out", port, addr);
+                member.failure("connection timed out", Source::Traffic);
+            }
+        }
+    }
+    None
+}
+
 /// Copies both ways until both sides finish, or nothing has moved for `idle`.
 /// Returns `None` when the idle limit closed the connection.
+#[cfg(test)]
 pub(crate) async fn copy_until_idle<A, B>(
     a: A,
     b: B,
@@ -139,14 +275,33 @@ where
     A: AsyncRead + AsyncWrite + Unpin,
     B: AsyncRead + AsyncWrite + Unpin,
 {
+    copy_counted(a, b, idle, None).await
+}
+
+/// [`copy_until_idle`] that also adds the bytes read from `a` (the client)
+/// and from `b` to `counters` as they move.
+async fn copy_counted<A, B>(
+    a: A,
+    b: B,
+    idle: Duration,
+    counters: Option<Arc<Counters>>,
+) -> Option<io::Result<(u64, u64)>>
+where
+    A: AsyncRead + AsyncWrite + Unpin,
+    B: AsyncRead + AsyncWrite + Unpin,
+{
     let activity = Activity::new();
     let mut a = Tracked {
         inner: a,
         activity: activity.clone(),
+        counters: counters.clone(),
+        from_client: true,
     };
     let mut b = Tracked {
         inner: b,
         activity: activity.clone(),
+        counters,
+        from_client: false,
     };
     tokio::select! {
         result = tokio::io::copy_bidirectional(&mut a, &mut b) => Some(result),
@@ -190,6 +345,9 @@ impl Activity {
 struct Tracked<S> {
     inner: S,
     activity: Activity,
+    counters: Option<Arc<Counters>>,
+    /// Bytes read here come from the client (else from the destination).
+    from_client: bool,
 }
 
 impl<S: AsyncRead + Unpin> AsyncRead for Tracked<S> {
@@ -200,8 +358,17 @@ impl<S: AsyncRead + Unpin> AsyncRead for Tracked<S> {
     ) -> Poll<io::Result<()>> {
         let before = buf.filled().len();
         let result = Pin::new(&mut self.inner).poll_read(cx, buf);
-        if matches!(result, Poll::Ready(Ok(()))) && buf.filled().len() > before {
+        let read = buf.filled().len().saturating_sub(before);
+        if matches!(result, Poll::Ready(Ok(()))) && read > 0 {
             self.activity.touch();
+            if let Some(counters) = &self.counters {
+                let total = if self.from_client {
+                    &counters.bytes_in
+                } else {
+                    &counters.bytes_out
+                };
+                total.fetch_add(read as u64, Ordering::Relaxed);
+            }
         }
         result
     }
@@ -242,7 +409,8 @@ impl<S: AsyncWrite + Unpin> AsyncWrite for Tracked<S> {
 /// Forwards UDP datagrams until the task is cancelled. Each client address
 /// gets its own upstream socket, closed after a minute without traffic.
 pub async fn serve_udp(socket: UdpSocket, spec: Arc<StreamSpec>, guard: Guard) {
-    let Some(target) = spec.default_target.clone() else {
+    // A UDP stream has one destination.
+    let Some((target, member)) = spec.members.first().cloned() else {
         return;
     };
     // Sessions send replies through this channel so that only this task owns
@@ -264,11 +432,11 @@ pub async fn serve_udp(socket: UdpSocket, spec: Arc<StreamSpec>, guard: Guard) {
                         Err(mpsc::error::TrySendError::Full(_)) => continue, // drop, UDP is lossy
                         Err(mpsc::error::TrySendError::Closed(d)) => {
                             sessions.remove(&client);
-                            start_udp_session(&spec, &guard, &target, client, d, &reply_tx, &mut sessions, &mut session_tasks);
+                            start_udp_session(&spec, &guard, (&target, &member), client, d, &reply_tx, &mut sessions, &mut session_tasks);
                         }
                     }
                 } else {
-                    start_udp_session(&spec, &guard, &target, client, datagram, &reply_tx, &mut sessions, &mut session_tasks);
+                    start_udp_session(&spec, &guard, (&target, &member), client, datagram, &reply_tx, &mut sessions, &mut session_tasks);
                 }
             }
             Some((reply, client)) = reply_rx.recv() => {
@@ -286,7 +454,7 @@ pub async fn serve_udp(socket: UdpSocket, spec: Arc<StreamSpec>, guard: Guard) {
 fn start_udp_session(
     spec: &StreamSpec,
     guard: &Guard,
-    target: &Target,
+    (target, member): (&Target, &Arc<Member>),
     client: SocketAddr,
     first: Vec<u8>,
     reply_tx: &mpsc::Sender<(Vec<u8>, SocketAddr)>,
@@ -313,47 +481,83 @@ fn start_udp_session(
     let addr = target.addr();
     let reply_tx = reply_tx.clone();
     let port = spec.listen_port;
+    let counters = spec.counters.clone();
+    let member = member.clone();
     tasks.spawn(async move {
-        if let Err(e) = udp_session(&addr, client, rx, reply_tx).await {
+        let _active = counters.open();
+        let session = UdpSession {
+            addr: &addr,
+            client,
+            counters: &counters,
+            member: &member,
+        };
+        if let Err(e) = session.run(rx, reply_tx).await {
             tracing::warn!("Stream :{}/udp: {} -> {}: {}", port, client, addr, e);
         }
     });
 }
 
-async fn udp_session(
-    addr: &str,
+struct UdpSession<'a> {
+    addr: &'a str,
     client: SocketAddr,
-    mut from_client: mpsc::Receiver<Vec<u8>>,
-    to_client: mpsc::Sender<(Vec<u8>, SocketAddr)>,
-) -> io::Result<()> {
-    let target = lookup_host(addr)
-        .await?
-        .next()
-        .ok_or_else(|| io::Error::other(format!("{addr} did not resolve")))?;
-    let local = if target.is_ipv4() {
-        "0.0.0.0:0"
-    } else {
-        "[::]:0"
-    };
-    let upstream = UdpSocket::bind(local).await?;
-    upstream.connect(target).await?;
-    let idle = Duration::from_secs(limits::UDP_IDLE_TIMEOUT_SECS);
-    let mut buf = vec![0u8; 65535];
-    loop {
-        tokio::select! {
-            datagram = from_client.recv() => match datagram {
-                Some(d) => { let _ = upstream.send(&d).await; }
-                None => return Ok(()),
-            },
-            received = upstream.recv(&mut buf) => {
-                // Errors such as "connection refused" (ICMP) are not fatal for UDP.
-                if let Ok(n) = received
-                    && to_client.send((buf[..n].to_vec(), client)).await.is_err()
-                {
-                    return Ok(());
-                }
+    counters: &'a Counters,
+    member: &'a Member,
+}
+
+impl UdpSession<'_> {
+    async fn run(
+        &self,
+        mut from_client: mpsc::Receiver<Vec<u8>>,
+        to_client: mpsc::Sender<(Vec<u8>, SocketAddr)>,
+    ) -> io::Result<()> {
+        let started = Instant::now();
+        let target = match lookup_host(self.addr).await {
+            Ok(mut addrs) => addrs.next(),
+            Err(e) => {
+                self.member.failure(e.to_string(), Source::Traffic);
+                return Err(e);
             }
-            _ = sleep(idle) => return Ok(()),
+        };
+        let Some(target) = target else {
+            let e = format!("{} did not resolve", self.addr);
+            self.member.failure(e.clone(), Source::Traffic);
+            return Err(io::Error::other(e));
+        };
+        let local = if target.is_ipv4() {
+            "0.0.0.0:0"
+        } else {
+            "[::]:0"
+        };
+        let upstream = UdpSocket::bind(local).await?;
+        upstream.connect(target).await?;
+        let idle = Duration::from_secs(limits::UDP_IDLE_TIMEOUT_SECS);
+        let mut buf = vec![0u8; 65535];
+        let mut answered = false;
+        loop {
+            tokio::select! {
+                datagram = from_client.recv() => match datagram {
+                    Some(d) => {
+                        self.counters.bytes_in.fetch_add(d.len() as u64, Ordering::Relaxed);
+                        let _ = upstream.send(&d).await;
+                    }
+                    None => return Ok(()),
+                },
+                received = upstream.recv(&mut buf) => {
+                    // Errors such as "connection refused" (ICMP) are not fatal for UDP.
+                    let Ok(n) = received else { continue };
+                    self.counters.bytes_out.fetch_add(n as u64, Ordering::Relaxed);
+                    self.counters.last_reply.store(unix_now(), Ordering::Relaxed);
+                    if !answered {
+                        // UDP has no connection: a reply is the only sign of life.
+                        answered = true;
+                        self.member.success(started.elapsed(), Source::Traffic);
+                    }
+                    if to_client.send((buf[..n].to_vec(), self.client)).await.is_err() {
+                        return Ok(());
+                    }
+                }
+                _ = sleep(idle) => return Ok(()),
+            }
         }
     }
 }

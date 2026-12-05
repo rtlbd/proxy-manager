@@ -46,12 +46,31 @@ pub mod forward {
     /// How long to wait for a TLS ClientHello on a stream with SNI routes.
     pub const SNI_WAIT_SECS: u64 = 5;
     pub const MAX_UDP_SESSIONS: usize = 4096;
+    /// Time for one destination when there are others to try after it.
+    pub const ATTEMPT_CONNECT_SECS: u64 = 3;
+    /// A health check connection must open within this time.
+    pub const CHECK_TIMEOUT_SECS: u64 = 3;
+    /// Destinations per stream or SNI route.
+    pub const MAX_TARGETS: usize = 16;
+}
+
+/// Health checks of stream destinations and DNS upstreams.
+pub mod health {
+    /// Shortest and longest time between checks (0 turns them off).
+    pub const MIN_CHECK_SECS: u32 = 5;
+    pub const MAX_CHECK_SECS: u32 = 3600;
 }
 
 /// DNS forwarding
 pub mod dns {
     /// Time allowed for the upstream to answer one query.
     pub const QUERY_TIMEOUT_SECS: u64 = 5;
+    /// Time for one upstream when there are others to try after it.
+    pub const ATTEMPT_TIMEOUT_SECS: u64 = 2;
+    /// Health checks: every 10 seconds unless set otherwise.
+    pub const CHECK_INTERVAL_SECS: u32 = 10;
+    pub const CHECK_NAME: &str = "example.com";
+    pub const MAX_UPSTREAMS: usize = 8;
     /// A client TCP connection is closed after this long without a query.
     pub const TCP_IDLE_SECS: u64 = 30;
     /// Queries being answered at once per UDP listener.

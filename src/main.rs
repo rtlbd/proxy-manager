@@ -7,6 +7,7 @@ mod constants;
 mod db;
 mod error;
 mod forward;
+mod notify;
 mod proxy;
 mod state;
 mod system;
@@ -69,6 +70,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             pool.clone(),
             state_for_init.clone(),
             crate::proxy::connection_filter::blocked_ips_from_env(),
+            notify::Notifier::start(pool.clone()),
         ));
         forward_manager.start_all().await;
 

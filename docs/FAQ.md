@@ -28,6 +28,12 @@ Currently, password reset is available via the database.
 ### Can I forward plain DNS (port 53) to a DNS over TLS server?
 Yes, with **Forward → DNS**: listen on 53 (UDP + TCP) and choose **DNS over TLS** as the upstream. A **Forward → Port** stream from 53 to 853 does not work for ordinary clients, because it copies bytes without changing the protocol: the client would have to speak TLS itself.
 
+### Should I turn on health checks for a port forward?
+For web, TLS and most services, yes: a dead destination is found within seconds and skipped. For **MySQL/MariaDB** keep them **Off**: each check is a connection that sends nothing, and after `max_connect_errors` of them (100 by default) MySQL blocks proxy-manager's address. SSH and some mail servers log every such connection. With checks off, the health still comes from real connections: a destination that refuses them is marked down and skipped.
+
+### I get no Telegram alerts
+Click **Send test** in Settings: the message says what Telegram answered (for example `Unauthorized` for a wrong token, or `chat not found` when you have not written to the bot yet). The server must be able to reach `api.telegram.org`. Alerts are sent only when **Send alerts** is on and something changes (up ↔ down), not for every failed check.
+
 ### A forward shows "Error" or cannot be saved
 The port is probably used by another program (on port 53, often `systemd-resolved`), or it is below 1024 and proxy-manager has no permission to use it. The message says which. When saving fails, the old forward on that port keeps running.
 

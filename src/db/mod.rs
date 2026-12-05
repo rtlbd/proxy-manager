@@ -6,6 +6,7 @@ pub type DbPool = Pool<Sqlite>;
 pub mod access_lists;
 pub mod certs;
 pub mod hosts;
+pub mod settings;
 pub mod stats;
 pub mod streams;
 pub mod users;
@@ -13,6 +14,7 @@ pub mod users;
 pub use access_lists::*;
 pub use certs::*;
 pub use hosts::*;
+pub use settings::*;
 pub use stats::*;
 pub use streams::*;
 pub use users::*;
@@ -146,6 +148,14 @@ pub async fn init_db(db_url: &str) -> Result<DbPool, Box<dyn Error>> {
     .execute(&pool)
     .await?;
     migrate_streams_table(&pool).await?;
+    // How a stream picks among several destinations, and how often they are
+    // checked (NULL: no health checks).
+    let _ = sqlx::query("ALTER TABLE streams ADD COLUMN balance TEXT")
+        .execute(&pool)
+        .await;
+    let _ = sqlx::query("ALTER TABLE streams ADD COLUMN health_check_secs INTEGER")
+        .execute(&pool)
+        .await;
 
     // SNI routes of TCP streams
     sqlx::query(
@@ -157,6 +167,25 @@ pub async fn init_db(db_url: &str) -> Result<DbPool, Box<dyn Error>> {
             forward_host TEXT NOT NULL,
             forward_port INTEGER NOT NULL,
             UNIQUE(stream_id, pattern),
+            FOREIGN KEY(stream_id) REFERENCES streams(id) ON DELETE CASCADE
+        );
+        "#,
+    )
+    .execute(&pool)
+    .await?;
+
+    // Every destination of a stream, in order. `pattern` is '' for the default
+    // destinations, else the SNI route's pattern. The first destination is
+    // also kept in streams / stream_sni_routes.
+    sqlx::query(
+        r#"
+        CREATE TABLE IF NOT EXISTS stream_targets (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            stream_id INTEGER NOT NULL,
+            pattern TEXT NOT NULL DEFAULT '',
+            position INTEGER NOT NULL,
+            host TEXT NOT NULL,
+            port INTEGER NOT NULL,
             FOREIGN KEY(stream_id) REFERENCES streams(id) ON DELETE CASCADE
         );
         "#,
@@ -177,6 +206,46 @@ pub async fn init_db(db_url: &str) -> Result<DbPool, Box<dyn Error>> {
             upstream_port INTEGER,
             tls_name TEXT,
             access_list_id INTEGER
+        );
+        "#,
+    )
+    .execute(&pool)
+    .await?;
+
+    // Several upstreams per DNS forward (the first one is also kept in dns_forwards)
+    let _ = sqlx::query("ALTER TABLE dns_forwards ADD COLUMN balance TEXT")
+        .execute(&pool)
+        .await;
+    let _ = sqlx::query("ALTER TABLE dns_forwards ADD COLUMN health_check_name TEXT")
+        .execute(&pool)
+        .await;
+    // NULL: the default interval; 0: no health checks.
+    let _ = sqlx::query("ALTER TABLE dns_forwards ADD COLUMN health_check_secs INTEGER")
+        .execute(&pool)
+        .await;
+    sqlx::query(
+        r#"
+        CREATE TABLE IF NOT EXISTS dns_upstreams (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            forward_id INTEGER NOT NULL,
+            position INTEGER NOT NULL,
+            upstream_type TEXT NOT NULL CHECK(upstream_type IN ('udp', 'tcp', 'dot', 'doh')),
+            upstream TEXT NOT NULL,
+            upstream_port INTEGER,
+            tls_name TEXT,
+            FOREIGN KEY(forward_id) REFERENCES dns_forwards(id) ON DELETE CASCADE
+        );
+        "#,
+    )
+    .execute(&pool)
+    .await?;
+
+    // Key/value settings (Telegram alerts, ...)
+    sqlx::query(
+        r#"
+        CREATE TABLE IF NOT EXISTS settings (
+            key TEXT PRIMARY KEY,
+            value TEXT NOT NULL
         );
         "#,
     )

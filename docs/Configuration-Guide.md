@@ -68,9 +68,13 @@ The **Forward** menu has three pages: **Redirect**, **Port** and **DNS**.
 Used for non-HTTP traffic.
 
 - **Listen Port** and **Protocol** (`TCP` or `UDP`): where proxy-manager listens. TCP and UDP on the same port are separate forwards.
-- **Default destination**: host (IP or name) and port to forward to.
+- **Default destinations**: host (IP or name) and port to forward to. TCP streams can have several: **Add destination**.
 - **SNI routes** (TCP only): send TLS connections to another destination by the server name the client asks for. Use `example.com` for one name or `*.example.com` for all its subdomains. When there are SNI routes, the default destination is optional: without it, connections that match no route are closed.
+- **Load balancing** (TCP): with several destinations, **Fastest** sends connections to the healthy one with the lowest connect time, **Round robin** takes turns, **Failover** uses the first healthy one in the list and keeps the others as backups. Destinations that are down are tried last.
+- **Health check** (TCP): opens and closes a connection to every destination every 10 s to 5 min, or **Off**. New streams start with 30 s. Turn it off for MySQL (it blocks a host after `max_connect_errors` bare connections, 100 by default) and for servers that log each connection, such as SSH; health then comes from real connections.
 - **Access list**: only the IP rules of the list apply (user/password entries are for websites only).
+
+The list shows a dot for each destination (green up, red down, grey not known yet), its average connect time and the last error, and for each stream its open and total connections and traffic. The **Check now** button (pulse icon) checks every destination now. A destination is down after 3 failures in a row and up again after 2 successes.
 
 Example: one port for several DNS over TLS servers. Listen on `853/TCP`, route `*.bka.sh` to `10.0.0.21:853` and `dns.example.com` to `10.0.0.22:853`.
 
@@ -84,9 +88,20 @@ Turns this server into a DNS resolver that asks another one.
 - **Public resolver**: fills in Cloudflare, Google or Quad9.
 - **Server** and port: the upstream's IP or name (port 853 for DoT, 53 otherwise). For DoH, the `https://` URL instead.
 - **TLS name** (DoT): the name on the server's certificate. Needed when the server is an IP address (`1.1.1.1` → `cloudflare-dns.com`).
+- **Add upstream**: up to 8, of any type, for example Cloudflare over DoT and Google over DoH.
+- **Load balancing**: **Fastest** (default) asks the healthy upstream with the lowest answer time, **Round robin** takes turns, **Failover** uses the first healthy one. When an upstream fails or does not answer within 2 seconds, the next one is asked.
+- **Health check** and **Health check name**: every upstream is asked for this name (type A) every 10 seconds by default. It must answer `NOERROR` or `NXDOMAIN` within 5 seconds.
 - **Access list**: who may ask. Restrict it if the port is reachable from the internet, or anyone can use your server as an open resolver.
 
 > **Port 53**: on many Linux servers `systemd-resolved` already listens on port 53. Stop it, or set `DNSStubListener=no` in `/etc/systemd/resolved.conf`, before adding a DNS forward on 53.
+
+### Telegram alerts
+In **Settings → Telegram alerts** (admins only):
+1. In Telegram, open **@BotFather**, send `/newbot` and copy the token.
+2. Send any message to your new bot, or add it to a group or channel.
+3. Enter the token and the chat ID: your user ID (ask **@userinfobot**), a group ID such as `-1001234567890`, or `@channelname`. Click **Send test**, then turn on **Send alerts** and **Save**.
+
+You get a message when a destination or upstream goes down (🔴) or comes back (🟢, with how long it was down), and when a forward cannot start. The token is stored in the database and never shown again; leave the field empty to keep it.
 
 ### Publishing the ports
 With `network_mode: host`, forwards are reachable as soon as they are added. With published ports (`ports:` in `docker-compose.yml`), publish each forward port as well, for example `"53:53/udp"` and `"53:53/tcp"`, and recreate the container. Open the ports in your firewall too.
@@ -112,6 +127,7 @@ All settings can be put in a `.env` file in the project root. Copy [`.env.exampl
 | `RUST_LOG` | `info` | Log level (`error`, `warn`, `info`, `debug`, `trace`) or per-module directives such as `proxy_manager=debug`. |
 | `PROXY_MANAGER_TRUSTED_PROXY_IPS` (or `TRUSTED_PROXY_IPS`) | loopback only | Comma-separated IPs of reverse proxies/load balancers in front of proxy-manager whose `X-Forwarded-*` headers are trusted. |
 | `PROXY_MANAGER_BLOCKED_IPS` (or `BLOCKED_IPS`) | none | Comma-separated client IPs whose connections are rejected before any HTTP processing. |
+| `PROXY_MANAGER_TELEGRAM_API_URL` | `https://api.telegram.org` | Address of the Telegram Bot API, for a self-hosted Bot API server. |
 | `PROXY_MANAGER_UPSTREAM_BODY_THROTTLE_MS` | off | Delay in milliseconds applied after each chunk of an upstream response body. This slows responses down and is mainly useful for testing. |
 | `PROXY_MANAGER_HTTP_PORT` | `80` | Host port for HTTP (Docker Compose port mapping only). |
 | `PROXY_MANAGER_HTTPS_PORT` | `443` | Host port for HTTPS (Docker Compose port mapping only). |

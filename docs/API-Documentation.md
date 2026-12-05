@@ -149,32 +149,50 @@ Request a new certificate via Let's Encrypt.
 
 ## Port forwarding (streams)
 
-Forward a TCP or UDP port to another address. A TCP port can also be routed by the TLS server name (SNI) the client sends, without decrypting anything. TCP and UDP on the same port number are separate streams.
+Forward a TCP or UDP port to one or more addresses. A TCP port can also be routed by the TLS server name (SNI) the client sends, without decrypting anything. TCP and UDP on the same port number are separate streams.
 
-Listing is open to every logged-in user; adding and deleting needs the `operator` or `admin` role.
+Listing is open to every logged-in user; adding, deleting and checking needs the `operator` or `admin` role.
 
 ### `GET /streams`
-List all streams with their live status.
+List all streams with their live status, the health of each destination and traffic counters.
 
 ```json
 [
   {
     "id": 1,
-    "listen_port": 853,
+    "listen_port": 3306,
     "protocol": "tcp",
-    "forward_host": null,
-    "forward_port": null,
-    "access_list_id": null,
-    "sni_routes": [
-      { "pattern": "*.bka.sh", "forward_host": "10.0.0.21", "forward_port": 853 }
+    "forward_host": "10.0.0.20",
+    "forward_port": 3306,
+    "targets": [
+      {
+        "host": "10.0.0.20", "port": 3306,
+        "health": {
+          "state": "up", "latency_ms": 0.8, "last_check": 1764900000, "last_ok": 1764900000,
+          "last_error": null, "since": 1764890000, "requests": 120, "failures": 0
+        }
+      },
+      { "host": "10.0.0.21", "port": 3306, "health": { "state": "down", "last_error": "Connection refused (os error 111)", "...": "..." } }
     ],
+    "sni_routes": [],
+    "balance": "failover",
+    "health_check_secs": 0,
+    "access_list_id": null,
     "status": "running",
-    "error": null
+    "error": null,
+    "stats": {
+      "active": 3, "total": 120, "failed": 0,
+      "bytes_in": 81234, "bytes_out": 9123456,
+      "last_at": 1764900010, "last_reply": null
+    }
   }
 ]
 ```
 
-`status` is `running`, `error` (with the reason in `error`) or `stopped`.
+- `status` is `running`, `error` (with the reason in `error`) or `stopped`.
+- `health` is `null` while the stream is not running. `state` is `unknown` (nothing known yet), `up` or `down`. A destination is marked down after 3 failures in a row (health checks or client connections) and up again after 2 successes. `latency_ms` is the average connect time; `requests` and `failures` count client connections. Times are Unix seconds.
+- `stats` counts since the stream started: open and total connections (UDP: client sessions), connections that reached no destination (`failed`), bytes from clients (`bytes_in`) and to clients (`bytes_out`). For UDP, `last_reply` is when the destination last sent something back.
+- `forward_host`/`forward_port`, and the same fields in each SNI route, repeat the first destination for older clients.
 
 ### `POST /streams`
 Add a stream, or replace the stream on the same port and protocol.
@@ -184,24 +202,33 @@ Add a stream, or replace the stream on the same port and protocol.
 {
   "listen_port": 853,
   "protocol": "tcp",
-  "forward_host": "10.0.0.20",
-  "forward_port": 853,
-  "access_list_id": null,
+  "targets": [
+    { "host": "10.0.0.20", "port": 853 },
+    { "host": "10.0.0.23", "port": 853 }
+  ],
   "sni_routes": [
-    { "pattern": "*.bka.sh", "forward_host": "10.0.0.21", "forward_port": 853 },
-    { "pattern": "dns.example.com", "forward_host": "10.0.0.22", "forward_port": 853 }
-  ]
+    { "pattern": "*.bka.sh", "targets": [{ "host": "10.0.0.21", "port": 853 }, { "host": "10.0.0.24", "port": 853 }] },
+    { "pattern": "dns.example.com", "targets": [{ "host": "10.0.0.22", "port": 853 }] }
+  ],
+  "balance": "fastest",
+  "health_check_secs": 30,
+  "access_list_id": null
 }
 ```
 
 - `protocol`: `tcp` (default) or `udp`.
-- `forward_host` / `forward_port`: the default destination. Optional when `sni_routes` is given: connections that match no route are then closed.
-- `sni_routes` (TCP only): `pattern` is an exact name (`dns.example.com`) or a wildcard (`*.example.com`, which matches any subdomain at any depth but not `example.com` itself). Exact names win over wildcards, and a longer wildcard wins over a shorter one. Names are compared without regard to case.
+- `targets`: the default destinations, at most 16. Optional when `sni_routes` is given: connections that match no route are then closed. A UDP stream has exactly one destination. The older form `"forward_host": "10.0.0.20", "forward_port": 853` (one destination) is still accepted.
+- `sni_routes` (TCP only): `pattern` is an exact name (`dns.example.com`) or a wildcard (`*.example.com`, which matches any subdomain at any depth but not `example.com` itself). Exact names win over wildcards, and a longer wildcard wins over a shorter one. Names are compared without regard to case. Each route has its own `targets` (or the older `forward_host`/`forward_port`).
+- `balance` (TCP): how connections are shared among healthy destinations: `fastest` (default; lowest average connect time), `round_robin` (in turn) or `failover` (the first healthy one in the list). Destinations that are down are tried last. When a destination does not accept the connection, the next one is tried (3 seconds each, 10 for the last).
+- `health_check_secs` (TCP): open and close a TCP connection to every destination this often: `0` (off) or 5 to 3600. Left out, an existing stream keeps its setting and a new one has no checks. Without checks, health comes from real client connections. Turn checks off for servers that log or block bare connections, such as MySQL (`max_connect_errors`) or SSH.
 - `access_list_id`: only the IP rules of the access list apply (first matching rule wins; any `allow` rule refuses addresses that are not listed). The global `PROXY_MANAGER_BLOCKED_IPS` also applies.
 
 The port is opened before anything is saved. If it cannot be opened (for example because another program uses it), the request fails with `400` and the reason, and the old stream on that port keeps running. Ports 2030/tcp, 8080/tcp and 443/tcp are refused because proxy-manager uses them, and so is a port that a DNS forward already uses.
 
 TCP connections are closed after 10 minutes without traffic; UDP sessions after 60 seconds.
+
+### `POST /streams/{port}/{protocol}/check`
+Check every destination of a running TCP stream now; returns the stream as in `GET /streams`.
 
 ### `DELETE /streams/{port}`
 Delete the TCP and UDP streams on a port.
@@ -213,10 +240,10 @@ Delete only the `tcp` or `udp` stream on a port.
 
 ## DNS forwarding
 
-Answer DNS queries on a port of this server by asking another resolver. Clients send ordinary DNS (UDP or TCP); the upstream can be plain DNS over UDP or TCP, DNS over TLS (DoT) or DNS over HTTPS (DoH).
+Answer DNS queries on a port of this server by asking other resolvers. Clients send ordinary DNS (UDP or TCP); each upstream can be plain DNS over UDP or TCP, DNS over TLS (DoT) or DNS over HTTPS (DoH).
 
 ### `GET /dns-forwards`
-List all DNS forwards with the status of each listener.
+List all DNS forwards with the status of each listener and the health of each upstream.
 
 ```json
 [
@@ -224,6 +251,21 @@ List all DNS forwards with the status of each listener.
     "id": 1,
     "listen_port": 53,
     "listen_protocol": "both",
+    "upstreams": [
+      {
+        "upstream_type": "dot", "upstream": "1.1.1.1", "upstream_port": 853,
+        "tls_name": "cloudflare-dns.com", "label": "tls://1.1.1.1:853 (cloudflare-dns.com)",
+        "health": { "state": "up", "latency_ms": 12.4, "last_check": 1764900000, "...": "..." }
+      },
+      {
+        "upstream_type": "doh", "upstream": "https://dns.google/dns-query", "upstream_port": null,
+        "tls_name": null, "label": "https://dns.google/dns-query",
+        "health": { "state": "up", "latency_ms": 18.9, "...": "..." }
+      }
+    ],
+    "balance": "fastest",
+    "health_check_name": "example.com",
+    "health_check_secs": 10,
     "upstream_type": "dot",
     "upstream": "1.1.1.1",
     "upstream_port": 853,
@@ -237,6 +279,8 @@ List all DNS forwards with the status of each listener.
 ]
 ```
 
+`health` works as for streams; `latency_ms` is the average answer time, and `requests`/`failures` count client queries. `upstream_type`, `upstream`, `upstream_port` and `tls_name` at the top repeat the first upstream for older clients.
+
 ### `POST /dns-forwards`
 Add a DNS forward, or replace the one on the same port.
 
@@ -245,25 +289,64 @@ Add a DNS forward, or replace the one on the same port.
 {
   "listen_port": 53,
   "listen_protocol": "both",
-  "upstream_type": "dot",
-  "upstream": "1.1.1.1",
-  "upstream_port": 853,
-  "tls_name": "cloudflare-dns.com",
+  "upstreams": [
+    { "upstream_type": "dot", "upstream": "1.1.1.1", "upstream_port": 853, "tls_name": "cloudflare-dns.com" },
+    { "upstream_type": "doh", "upstream": "https://dns.google/dns-query" }
+  ],
+  "balance": "fastest",
+  "health_check_name": "example.com",
+  "health_check_secs": 10,
   "access_list_id": null
 }
 ```
 
 - `listen_protocol`: `udp`, `tcp` or `both` (default). `both` is best: clients retry over TCP when an answer is too big for UDP.
-- `upstream_type`: `udp`, `tcp`, `dot` or `doh`.
-- `upstream`: a host name or IP address; for `doh`, the full `https://` URL (for example `https://dns.google/dns-query`).
-- `upstream_port`: optional; defaults to 53, or 853 for DoT. Not used for DoH (put the port in the URL).
-- `tls_name` (DoT only): the name on the server's certificate. Defaults to `upstream`. Needed when `upstream` is an IP address, for example `1.1.1.1` with `cloudflare-dns.com`.
+- `upstreams`: 1 to 8, each with:
+  - `upstream_type`: `udp`, `tcp`, `dot` or `doh`.
+  - `upstream`: a host name or IP address; for `doh`, the full `https://` URL (for example `https://dns.google/dns-query`).
+  - `upstream_port`: optional; defaults to 53, or 853 for DoT. Not used for DoH (put the port in the URL).
+  - `tls_name` (DoT only): the name on the server's certificate. Defaults to `upstream`. Needed when `upstream` is an IP address, for example `1.1.1.1` with `cloudflare-dns.com`.
+
+  The older form with `upstream_type`, `upstream`, `upstream_port` and `tls_name` at the top (one upstream) is still accepted.
+- `balance`: `fastest` (default; the healthy upstream with the lowest average answer time), `round_robin` or `failover` (the first healthy one in the list).
+- `health_check_secs`: how often every upstream is sent a real query: `0` (off) or 5 to 3600. Left out, an existing forward keeps its setting and a new one is checked every 10 seconds.
+- `health_check_name`: the name the health check asks for (type A); default `example.com`. The upstream must answer `NOERROR` or `NXDOMAIN` within 5 seconds; any other answer (such as `SERVFAIL` or `REFUSED`), no answer or an error is a failure.
 - `access_list_id`: as for streams.
 
-Certificates are always verified for DoT and DoH. When the upstream fails or times out (5 seconds), the client gets a `SERVFAIL` answer. Answers that are too big for the client's UDP limit (512 bytes, or the EDNS size it announces) are sent truncated, so the client retries over TCP.
+Each query goes to the best healthy upstream first. If it fails, answers `SERVFAIL` or `REFUSED`, or does not answer within 2 seconds while other upstreams remain, the next one is asked, all within 5 seconds. When none answers better, the client gets the first `SERVFAIL`/`REFUSED` answer, or `SERVFAIL` when there was none. `REFUSED` and errors count against an upstream; `SERVFAIL` and a slow answer do not (the domain itself may be broken or slow), but health checks count both.
+
+Certificates are always verified for DoT and DoH. Answers that are too big for the client's UDP limit (512 bytes, or the EDNS size it announces) are sent truncated, so the client retries over TCP.
+
+### `POST /dns-forwards/{port}/check`
+Check every upstream of a running DNS forward now; returns the forward as in `GET /dns-forwards`.
 
 ### `DELETE /dns-forwards/{port}`
 Delete the DNS forward on a port.
+
+---
+
+## Telegram alerts
+
+Admin only. When a stream destination or DNS upstream goes down or comes back, or a forward cannot start, a message is sent to a Telegram chat. Alerts within 5 seconds of each other are sent as one message.
+
+### `GET /settings/telegram`
+```json
+{ "enabled": true, "chat_id": "-1001234567890", "token_set": true, "token_hint": "123456789:…" }
+```
+The bot token is never returned.
+
+### `POST /settings/telegram`
+```json
+{ "enabled": true, "bot_token": "123456789:AAF...", "chat_id": "-1001234567890" }
+```
+- `bot_token`: from @BotFather. Left out or empty, the saved token is kept.
+- `chat_id`: a user or group ID (number, negative for groups) or `@channelname`. Empty removes it.
+- `enabled` needs both a token and a chat ID.
+
+Returns the settings as in `GET`.
+
+### `POST /settings/telegram/test`
+Sends a test message with the settings in the body (same as `POST /settings/telegram`, nothing is saved; an empty token uses the saved one). Fails with `400` and Telegram's reason, for example `Telegram refused the message: Unauthorized`.
 
 ---
 

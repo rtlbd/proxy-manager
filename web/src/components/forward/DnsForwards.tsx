@@ -1,11 +1,11 @@
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
-import { Pencil, Plus, RefreshCw, Trash2 } from "lucide-react";
+import { Activity, Pencil, Plus, RefreshCw, Trash2 } from "lucide-react";
 import { toast } from "sonner";
 import { useAuth } from "@/hooks/useAuth";
 import { useAccessListName } from "@/hooks/useAccessLists";
-import { useDeleteDnsForward, useDnsForwards, useSaveDnsForward } from "@/hooks/useForward";
-import type { DnsForward, DnsForwardInput, DnsUpstreamType } from "@/hooks/useForward";
+import { useCheckDnsForward, useDeleteDnsForward, useDnsForwards, useSaveDnsForward } from "@/hooks/useForward";
+import type { Balance, DnsForward, DnsForwardInput, DnsUpstream, DnsUpstreamInput, DnsUpstreamType } from "@/hooks/useForward";
 import { hostPort, parsePort } from "@/lib/net";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -23,7 +23,9 @@ import {
 import {
   Table, TableBody, TableCell, TableHead, TableHeader, TableRow,
 } from "@/components/ui/table";
-import { AccessListField, ListenerBadge } from "./shared";
+import {
+  AccessListField, BalanceField, BalanceSummary, CheckIntervalField, HealthLine, ListenerBadge,
+} from "./shared";
 
 const TYPE_LABELS: Record<DnsUpstreamType, string> = {
   dot: "DoT",
@@ -41,42 +43,63 @@ const PRESETS: { name: string; dot: { host: string; tlsName: string }; doh: stri
   { name: "Quad9", dot: { host: "dns.quad9.net", tlsName: "" }, doh: "https://dns.quad9.net/dns-query" },
 ];
 
-interface DnsDraft {
-  listenPort: string;
-  listenProtocol: DnsForward["listen_protocol"];
+const MAX_UPSTREAMS = 8;
+const DEFAULT_CHECK_NAME = "example.com";
+
+interface UpstreamDraft {
   type: DnsUpstreamType;
   upstream: string;
   upstreamPort: string;
   tlsName: string;
+}
+
+interface DnsDraft {
+  listenPort: string;
+  listenProtocol: DnsForward["listen_protocol"];
+  upstreams: UpstreamDraft[];
+  balance: Balance;
+  checkName: string;
+  checkSecs: number;
   accessListId: number | null;
 }
+
+const blankUpstream = (): UpstreamDraft => ({ type: "dot", upstream: "", upstreamPort: "", tlsName: "" });
 
 const emptyDraft: DnsDraft = {
   listenPort: "53",
   listenProtocol: "both",
-  type: "dot",
-  upstream: "",
-  upstreamPort: "",
-  tlsName: "",
+  upstreams: [blankUpstream()],
+  balance: "fastest",
+  checkName: DEFAULT_CHECK_NAME,
+  checkSecs: 10,
   accessListId: null,
 };
+
+function toUpstreamDraft(u: DnsUpstream): UpstreamDraft {
+  return {
+    type: u.upstream_type,
+    upstream: u.upstream,
+    upstreamPort: u.upstream_port === null || u.upstream_port === DEFAULT_PORT[u.upstream_type] ? "" : String(u.upstream_port),
+    tlsName: u.tls_name && u.tls_name !== u.upstream ? u.tls_name : "",
+  };
+}
 
 function toDraft(f: DnsForward): DnsDraft {
   return {
     listenPort: String(f.listen_port),
     listenProtocol: f.listen_protocol,
-    type: f.upstream_type,
-    upstream: f.upstream,
-    upstreamPort: f.upstream_port === null || f.upstream_port === DEFAULT_PORT[f.upstream_type] ? "" : String(f.upstream_port),
-    tlsName: f.tls_name && f.tls_name !== f.upstream ? f.tls_name : "",
+    upstreams: f.upstreams.map(toUpstreamDraft),
+    balance: f.balance,
+    checkName: f.health_check_name,
+    checkSecs: f.health_check_secs,
     accessListId: f.access_list_id,
   };
 }
 
-function upstreamLabel(f: DnsForward) {
-  if (f.upstream_type === "doh") return f.upstream;
-  const addr = hostPort(f.upstream, f.upstream_port);
-  return f.upstream_type === "dot" && f.tls_name && f.tls_name !== f.upstream ? `${addr} (${f.tls_name})` : addr;
+function upstreamLabel(u: DnsUpstream) {
+  if (u.upstream_type === "doh") return u.upstream;
+  const addr = hostPort(u.upstream, u.upstream_port);
+  return u.upstream_type === "dot" && u.tls_name && u.tls_name !== u.upstream ? `${addr} (${u.tls_name})` : addr;
 }
 
 export function DnsForwards() {
@@ -84,6 +107,7 @@ export function DnsForwards() {
   const { canManageHosts } = useAuth();
   const { data: forwards, isLoading, isFetching, refetch } = useDnsForwards();
   const deleteForward = useDeleteDnsForward();
+  const checkForward = useCheckDnsForward();
   const accessListName = useAccessListName();
   const [editing, setEditing] = useState<DnsForward | null>(null);
   const [open, setOpen] = useState(false);
@@ -134,9 +158,16 @@ export function DnsForwards() {
                   </div>
                 </TableCell>
                 <TableCell>
-                  <div className="flex min-w-0 flex-wrap items-center gap-2">
-                    <Badge variant="secondary">{TYPE_LABELS[f.upstream_type]}</Badge>
-                    <span className="break-all font-mono text-sm">{upstreamLabel(f)}</span>
+                  <div className="flex min-w-0 flex-col gap-1">
+                    {f.upstreams.map(u => (
+                      <div key={u.label} className="flex min-w-0 items-start gap-2">
+                        <Badge variant="secondary" className="shrink-0 text-[11px]">{TYPE_LABELS[u.upstream_type]}</Badge>
+                        <div className="min-w-0 font-mono text-sm">
+                          <HealthLine health={u.health}>{upstreamLabel(u)}</HealthLine>
+                        </div>
+                      </div>
+                    ))}
+                    <BalanceSummary balance={f.balance} checkSecs={f.health_check_secs} many={f.upstreams.length > 1} />
                   </div>
                 </TableCell>
                 <TableCell className="text-sm">{accessListName(f.access_list_id) ?? <span className="text-muted-foreground">—</span>}</TableCell>
@@ -150,6 +181,12 @@ export function DnsForwards() {
                 <TableCell className="text-right">
                   {canManageHosts && (
                     <div className="flex justify-end gap-1">
+                      {f.listeners.some(l => l.status === "running") && (
+                        <Button variant="ghost" size="icon" title={t('health.checkNow')} aria-label={t('health.checkNow')}
+                          disabled={checkForward.isPending} onClick={() => checkForward.mutate(f.listen_port)}>
+                          <Activity className={`h-4 w-4 ${checkForward.isPending && checkForward.variables === f.listen_port ? 'animate-pulse' : ''}`} />
+                        </Button>
+                      )}
                       <Button variant="ghost" size="icon" onClick={() => { setEditing(f); setOpen(true); }} aria-label={t('common.edit')}>
                         <Pencil className="h-4 w-4" />
                       </Button>
@@ -176,12 +213,17 @@ export function DnsForwards() {
   );
 }
 
-function DnsDialog({ forward, onClose }: { forward: DnsForward | null; onClose: () => void }) {
+/** One upstream: type, public resolver presets, server or URL, port and TLS name. */
+function UpstreamEditor({ value, onChange, onRemove, index }: {
+  value: UpstreamDraft;
+  onChange: (v: UpstreamDraft) => void;
+  onRemove: (() => void) | null;
+  index: number;
+}) {
   const { t } = useTranslation();
-  const save = useSaveDnsForward();
-  const [draft, setDraft] = useState<DnsDraft>(forward ? toDraft(forward) : emptyDraft);
-  const set = (patch: Partial<DnsDraft>) => setDraft(d => ({ ...d, ...patch }));
-  const isDoh = draft.type === "doh";
+  const set = (patch: Partial<UpstreamDraft>) => onChange({ ...value, ...patch });
+  const isDoh = value.type === "doh";
+  const id = `dns-up-${index}`;
 
   const applyPreset = (name: string) => {
     const preset = PRESETS.find(p => p.name === name);
@@ -190,23 +232,108 @@ function DnsDialog({ forward, onClose }: { forward: DnsForward | null; onClose: 
     else set({ type: "dot", upstream: preset.dot.host, upstreamPort: "", tlsName: preset.dot.tlsName });
   };
 
+  return (
+    <div className="grid gap-3 rounded-md border p-3">
+      <div className="flex items-center justify-between gap-2">
+        <span className="text-sm font-medium">{t('dnsForward.upstreamNo', { n: index + 1 })}</span>
+        {onRemove && (
+          <Button type="button" variant="ghost" size="icon" aria-label={t('dnsForward.removeUpstream')} onClick={onRemove}>
+            <Trash2 className="h-4 w-4 text-red-500" />
+          </Button>
+        )}
+      </div>
+      <div className="grid gap-3 sm:grid-cols-2">
+        <div className="grid gap-2">
+          <Label htmlFor={`${id}-type`}>{t('dnsForward.upstreamType')}</Label>
+          <Select value={value.type} onValueChange={v => set({ type: v as DnsUpstreamType, upstream: "", upstreamPort: "", tlsName: "" })}>
+            <SelectTrigger id={`${id}-type`}><SelectValue /></SelectTrigger>
+            <SelectContent>
+              <SelectItem value="dot">{t('dnsForward.types.dot')}</SelectItem>
+              <SelectItem value="doh">{t('dnsForward.types.doh')}</SelectItem>
+              <SelectItem value="udp">{t('dnsForward.types.udp')}</SelectItem>
+              <SelectItem value="tcp">{t('dnsForward.types.tcp')}</SelectItem>
+            </SelectContent>
+          </Select>
+        </div>
+        {(value.type === "dot" || isDoh) && (
+          <div className="grid gap-2">
+            <Label htmlFor={`${id}-preset`}>{t('dnsForward.preset')}</Label>
+            <Select value="" onValueChange={applyPreset}>
+              <SelectTrigger id={`${id}-preset`}><SelectValue placeholder={t('dnsForward.presetPlaceholder')} /></SelectTrigger>
+              <SelectContent>
+                {PRESETS.map(p => <SelectItem key={p.name} value={p.name}>{p.name}</SelectItem>)}
+              </SelectContent>
+            </Select>
+          </div>
+        )}
+      </div>
+
+      {isDoh ? (
+        <div className="grid gap-2">
+          <Label htmlFor={`${id}-url`}>{t('dnsForward.url')}</Label>
+          <Input id={`${id}-url`} className="font-mono" value={value.upstream} onChange={e => set({ upstream: e.target.value })}
+            placeholder="https://cloudflare-dns.com/dns-query" />
+        </div>
+      ) : (
+        <div className="grid gap-2">
+          <Label htmlFor={`${id}-server`}>{t('dnsForward.server')}</Label>
+          <div className="grid grid-cols-[1fr_6rem] gap-2">
+            <Input id={`${id}-server`} value={value.upstream} onChange={e => set({ upstream: e.target.value })}
+              placeholder={value.type === "dot" ? "dns.google / 1.1.1.1" : "8.8.8.8"} />
+            <Input aria-label={t('ports.forwardPort')} inputMode="numeric" value={value.upstreamPort}
+              onChange={e => set({ upstreamPort: e.target.value })} placeholder={String(DEFAULT_PORT[value.type])} />
+          </div>
+        </div>
+      )}
+
+      {value.type === "dot" && (
+        <div className="grid gap-2">
+          <Label htmlFor={`${id}-tls`}>{t('dnsForward.tlsName')}</Label>
+          <Input id={`${id}-tls`} value={value.tlsName} onChange={e => set({ tlsName: e.target.value })}
+            placeholder={value.upstream.trim() || "cloudflare-dns.com"} />
+          <p className="text-xs text-muted-foreground">{t('dnsForward.tlsNameHint')}</p>
+        </div>
+      )}
+    </div>
+  );
+}
+
+function DnsDialog({ forward, onClose }: { forward: DnsForward | null; onClose: () => void }) {
+  const { t } = useTranslation();
+  const save = useSaveDnsForward();
+  const [draft, setDraft] = useState<DnsDraft>(forward ? toDraft(forward) : emptyDraft);
+  const set = (patch: Partial<DnsDraft>) => setDraft(d => ({ ...d, ...patch }));
+  const setUpstream = (i: number, u: UpstreamDraft) =>
+    set({ upstreams: draft.upstreams.map((x, j) => (j === i ? u : x)) });
+
   const submit = () => {
     const listenPort = parsePort(draft.listenPort);
     if (Number.isNaN(listenPort)) return toast.warning(t('ports.invalidListenPort'));
-    const upstream = draft.upstream.trim();
-    if (!upstream) return toast.warning(isDoh ? t('dnsForward.needUrl') : t('dnsForward.needServer'));
-    let upstreamPort: number | null = null;
-    if (!isDoh && draft.upstreamPort.trim() !== "") {
-      upstreamPort = parsePort(draft.upstreamPort);
-      if (Number.isNaN(upstreamPort)) return toast.warning(t('ports.invalidForwardPort'));
+    const upstreams: DnsUpstreamInput[] = [];
+    for (const u of draft.upstreams) {
+      const isDoh = u.type === "doh";
+      const upstream = u.upstream.trim();
+      if (!upstream) return toast.warning(isDoh ? t('dnsForward.needUrl') : t('dnsForward.needServer'));
+      let upstreamPort: number | null = null;
+      if (!isDoh && u.upstreamPort.trim() !== "") {
+        upstreamPort = parsePort(u.upstreamPort);
+        if (Number.isNaN(upstreamPort)) return toast.warning(t('ports.invalidForwardPort'));
+      }
+      upstreams.push({
+        upstream_type: u.type,
+        upstream,
+        upstream_port: upstreamPort,
+        tls_name: u.type === "dot" && u.tlsName.trim() ? u.tlsName.trim() : null,
+      });
     }
+    if (upstreams.length === 0) return toast.warning(t('dnsForward.needServer'));
     const input: DnsForwardInput = {
       listen_port: listenPort,
       listen_protocol: draft.listenProtocol,
-      upstream_type: draft.type,
-      upstream,
-      upstream_port: upstreamPort,
-      tls_name: draft.type === "dot" && draft.tlsName.trim() ? draft.tlsName.trim() : null,
+      upstreams,
+      balance: draft.balance,
+      health_check_name: draft.checkName.trim() || DEFAULT_CHECK_NAME,
+      health_check_secs: draft.checkSecs,
       access_list_id: draft.accessListId,
     };
     save.mutate(input, { onSuccess: onClose });
@@ -214,7 +341,7 @@ function DnsDialog({ forward, onClose }: { forward: DnsForward | null; onClose: 
 
   return (
     <Dialog open onOpenChange={o => { if (!o) onClose(); }}>
-      <DialogContent className="max-w-2xl">
+      <DialogContent className="max-h-[90vh] max-w-2xl overflow-y-auto">
         <DialogHeader>
           <DialogTitle>{forward ? t('dnsForward.edit') : t('dnsForward.add')}</DialogTitle>
           <DialogDescription>{t('dnsForward.dialogDescription')}</DialogDescription>
@@ -240,56 +367,33 @@ function DnsDialog({ forward, onClose }: { forward: DnsForward | null; onClose: 
           </div>
           <p className="-mt-2 text-xs text-muted-foreground">{t('dnsForward.listenHint')}</p>
 
-          <div className="grid gap-4 sm:grid-cols-2">
-            <div className="grid gap-2">
-              <Label htmlFor="dns-type">{t('dnsForward.upstreamType')}</Label>
-              <Select value={draft.type} onValueChange={v => set({ type: v as DnsUpstreamType, upstream: "", upstreamPort: "", tlsName: "" })}>
-                <SelectTrigger id="dns-type"><SelectValue /></SelectTrigger>
-                <SelectContent>
-                  <SelectItem value="dot">{t('dnsForward.types.dot')}</SelectItem>
-                  <SelectItem value="doh">{t('dnsForward.types.doh')}</SelectItem>
-                  <SelectItem value="udp">{t('dnsForward.types.udp')}</SelectItem>
-                  <SelectItem value="tcp">{t('dnsForward.types.tcp')}</SelectItem>
-                </SelectContent>
-              </Select>
+          <div className="grid gap-2">
+            <div className="flex items-center justify-between gap-2">
+              <Label>{t('dnsForward.upstreams')}</Label>
+              {draft.upstreams.length < MAX_UPSTREAMS && (
+                <Button type="button" variant="outline" size="sm"
+                  onClick={() => set({ upstreams: [...draft.upstreams, blankUpstream()] })}>
+                  <Plus className="mr-1 h-4 w-4" />{t('dnsForward.addUpstream')}
+                </Button>
+              )}
             </div>
-            {(draft.type === "dot" || isDoh) && (
-              <div className="grid gap-2">
-                <Label htmlFor="dns-preset">{t('dnsForward.preset')}</Label>
-                <Select value="" onValueChange={applyPreset}>
-                  <SelectTrigger id="dns-preset"><SelectValue placeholder={t('dnsForward.presetPlaceholder')} /></SelectTrigger>
-                  <SelectContent>
-                    {PRESETS.map(p => <SelectItem key={p.name} value={p.name}>{p.name}</SelectItem>)}
-                  </SelectContent>
-                </Select>
-              </div>
-            )}
+            <p className="text-xs text-muted-foreground">{t('dnsForward.upstreamsHint')}</p>
+            {draft.upstreams.map((u, i) => (
+              <UpstreamEditor key={i} index={i} value={u} onChange={v => setUpstream(i, v)}
+                onRemove={draft.upstreams.length > 1 ? () => set({ upstreams: draft.upstreams.filter((_, j) => j !== i) }) : null} />
+            ))}
           </div>
 
-          {isDoh ? (
+          <div className="grid gap-4 sm:grid-cols-2">
+            <BalanceField id="dns-balance" value={draft.balance} onChange={balance => set({ balance })} />
+            <CheckIntervalField id="dns-check" value={draft.checkSecs} onChange={checkSecs => set({ checkSecs })} />
+          </div>
+          {draft.checkSecs > 0 && (
             <div className="grid gap-2">
-              <Label htmlFor="dns-url">{t('dnsForward.url')}</Label>
-              <Input id="dns-url" className="font-mono" value={draft.upstream} onChange={e => set({ upstream: e.target.value })}
-                placeholder="https://cloudflare-dns.com/dns-query" />
-            </div>
-          ) : (
-            <div className="grid gap-2">
-              <Label>{t('dnsForward.server')}</Label>
-              <div className="grid grid-cols-[1fr_7rem] gap-2">
-                <Input aria-label={t('dnsForward.server')} value={draft.upstream} onChange={e => set({ upstream: e.target.value })}
-                  placeholder={draft.type === "dot" ? "dns.google / 1.1.1.1" : "8.8.8.8"} />
-                <Input aria-label={t('ports.forwardPort')} inputMode="numeric" value={draft.upstreamPort}
-                  onChange={e => set({ upstreamPort: e.target.value })} placeholder={String(DEFAULT_PORT[draft.type])} />
-              </div>
-            </div>
-          )}
-
-          {draft.type === "dot" && (
-            <div className="grid gap-2">
-              <Label htmlFor="dns-tls-name">{t('dnsForward.tlsName')}</Label>
-              <Input id="dns-tls-name" value={draft.tlsName} onChange={e => set({ tlsName: e.target.value })}
-                placeholder={draft.upstream.trim() || "cloudflare-dns.com"} />
-              <p className="text-xs text-muted-foreground">{t('dnsForward.tlsNameHint')}</p>
+              <Label htmlFor="dns-check-name">{t('dnsForward.checkName')}</Label>
+              <Input id="dns-check-name" className="font-mono" value={draft.checkName}
+                onChange={e => set({ checkName: e.target.value })} placeholder={DEFAULT_CHECK_NAME} />
+              <p className="text-xs text-muted-foreground">{t('dnsForward.checkNameHint')}</p>
             </div>
           )}
 

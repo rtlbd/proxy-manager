@@ -256,7 +256,24 @@ impl Upstream {
     /// Sends `query` and returns the upstream's answer. `for_udp_client` is
     /// false when the client asked over TCP, so a truncated UDP answer is
     /// retried over TCP to give it the full answer.
+    #[cfg(test)]
     pub async fn query(&self, query: &[u8], for_udp_client: bool) -> io::Result<Vec<u8>> {
+        self.query_within(
+            query,
+            for_udp_client,
+            Duration::from_secs(limits::QUERY_TIMEOUT_SECS),
+        )
+        .await
+    }
+
+    /// Like [`query`](Self::query) with a time limit. Running out of time
+    /// gives an error of kind [`io::ErrorKind::TimedOut`].
+    pub async fn query_within(
+        &self,
+        query: &[u8],
+        for_udp_client: bool,
+        limit: Duration,
+    ) -> io::Result<Vec<u8>> {
         let work = async {
             match self {
                 Upstream::Udp { addr } => {
@@ -291,8 +308,8 @@ impl Upstream {
                 }
             }
         };
-        timeout(Duration::from_secs(limits::QUERY_TIMEOUT_SECS), work)
-            .await
-            .map_err(|_| err("upstream did not answer in time"))?
+        timeout(limit, work).await.map_err(|_| {
+            io::Error::new(io::ErrorKind::TimedOut, "upstream did not answer in time")
+        })?
     }
 }
