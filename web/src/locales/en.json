@@ -1,6 +1,6 @@
 {
   "app": {
-    "title": "Pingora Manager",
+    "title": "proxy-manager",
     "subtitle": "Sign in to manage your proxy",
     "mainTitle": "proxy-manager",
     "mainSubtitle": "High performance Rust-based proxy engine",
@@ -132,7 +132,12 @@
     "configuredHeaders": "Configured Headers",
     "noHeaders": "No custom headers configured.",
     "destination": "Destination",
-    "status": "Status"
+    "status": "Status",
+    "noSslCert": "No SSL certificate",
+    "certExpired": "Expired ({{date}})",
+    "certExpiresSoon": "Expires soon ({{count}} days)",
+    "certValidUntil": "Valid until {{date}}",
+    "defaultOnly": "Default only"
   },
   "streams": {
     "title": "Streams",
@@ -187,7 +192,8 @@
     "noListsFound": "No access lists found.",
     "noUsers": "No users",
     "noIpRules": "No IP rules",
-    "listPlaceholder": "Internal Admins"
+    "listPlaceholder": "Internal Admins",
+    "addListDesc": "Create a new access list to restrict access to your hosts."
   },
   "certificates": {
     "title": "SSL Certificates",
@@ -294,7 +300,39 @@
     "system": "System",
     "resource": "Resource",
     "resourceType": "Resource Type",
-    "allResources": "All resources"
+    "allResources": "All resources",
+    "filterByUsername": "Filter by username",
+    "noLogs": "No audit logs found",
+    "showing": "Showing {{count}} entries",
+    "loadMore": "Load More",
+    "detailsTitle": "Audit Log Details",
+    "resourceId": "Resource ID",
+    "ipAddress": "IP Address",
+    "logId": "Log ID",
+    "noDetails": "No details available",
+    "actions": {
+      "login": "Login",
+      "create": "Create",
+      "update": "Update",
+      "delete": "Delete",
+      "change_password": "Change Password",
+      "request": "Request",
+      "upload": "Upload",
+      "add_client": "Add Client",
+      "remove_client": "Remove Client",
+      "add_ip": "Add IP",
+      "remove_ip": "Remove IP"
+    },
+    "resources": {
+      "session": "Session",
+      "user": "User",
+      "host": "Host",
+      "stream": "Stream",
+      "access_list": "Access List",
+      "certificate": "Certificate",
+      "location": "Location",
+      "settings": "Settings"
+    }
   },
   "logs": {
     "title": "Server Logs",
@@ -346,5 +384,35 @@
     "reset": "Reset",
     "permanent": "Permanent",
     "temporary": "Temporary"
+  },
+  "messages": {
+    "hostAdded": "Host added",
+    "hostAddFailed": "Failed to add host",
+    "hostDeleted": "Host deleted",
+    "hostDeleteFailed": "Failed to delete host",
+    "locationAdded": "Location added",
+    "locationAddFailed": "Failed to add location",
+    "locationDeleted": "Location deleted",
+    "locationDeleteFailed": "Failed to delete location",
+    "headerAdded": "Header added",
+    "headerAddFailed": "Failed to add header",
+    "headerDeleted": "Header deleted",
+    "headerDeleteFailed": "Failed to delete header",
+    "streamAdded": "Stream added",
+    "streamAddFailed": "Failed to add stream",
+    "streamDeleted": "Stream deleted",
+    "streamDeleteFailed": "Failed to delete stream",
+    "accessListCreated": "Access list created",
+    "accessListCreateFailed": "Failed to create access list",
+    "accessListDeleted": "Access list deleted",
+    "accessListDeleteFailed": "Failed to delete access list",
+    "clientAdded": "Client added",
+    "clientAddFailed": "Failed to add client",
+    "clientRemoved": "Client removed",
+    "clientRemoveFailed": "Failed to remove client",
+    "ipRuleAdded": "IP rule added",
+    "ipRuleAddFailed": "Failed to add IP rule",
+    "ipRuleRemoved": "IP rule removed",
+    "ipRuleRemoveFailed": "Failed to remove IP rule"
   }
 }

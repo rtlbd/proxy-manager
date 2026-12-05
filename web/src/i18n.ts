@@ -3,12 +3,11 @@ import { initReactI18next } from 'react-i18next';
 import LanguageDetector from 'i18next-browser-languagedetector';
 
 import en from './locales/en.json';
-import it from './locales/it.json';
-import ko from './locales/ko.json';
+import bn from './locales/bn.json';
 
 /**
  * i18n configuration for proxy-manager
- * Supports English, Italian and Korean languages
+ * Supports English and Bangla
  */
 i18n
   .use(LanguageDetector)
@@ -18,15 +17,15 @@ i18n
       en: {
         translation: en
       },
-      it: {
-        translation: it
-      },
-      ko: {
-        translation: ko
+      bn: {
+        translation: bn
       }
     },
     fallbackLng: 'en',
-    supportedLngs: ['en', 'it', 'ko'],
+    supportedLngs: ['en', 'bn'],
+    // Browser languages such as bn-BD or en-US map to bn / en.
+    nonExplicitSupportedLngs: true,
+    load: 'languageOnly',
     
     // Language detection configuration
     detection: {
@@ -47,5 +46,12 @@ i18n
       useSuspense: false
     }
   });
+
+// Keep <html lang> in sync so browsers and screen readers use the right language.
+const syncHtmlLang = () => {
+  document.documentElement.lang = i18n.resolvedLanguage ?? 'en';
+};
+i18n.on('languageChanged', syncHtmlLang);
+syncHtmlLang();
 
 export default i18n;

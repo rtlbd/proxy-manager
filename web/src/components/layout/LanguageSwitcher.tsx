@@ -19,8 +19,7 @@ interface Language {
 
 const SUPPORTED_LANGUAGES: readonly Language[] = [
   { code: 'en', name: 'English', flag: '🇬🇧', nativeName: 'English' },
-  { code: 'it', name: 'Italian', flag: '🇮🇹', nativeName: 'Italiano' },
-  { code: 'ko', name: 'Korean', flag: '🇰🇷', nativeName: '한국어' },
+  { code: 'bn', name: 'Bangla', flag: '🇧🇩', nativeName: 'বাংলা' },
 ] as const;
 
 /**
@@ -35,12 +34,14 @@ export function LanguageSwitcher() {
     localStorage.setItem('i18nextLng', langCode);
   };
 
+  // resolvedLanguage is always a supported language (e.g. "en" for "en-US",
+  // or for a removed language still saved in the browser).
   const currentLanguage = SUPPORTED_LANGUAGES.find(
-    (lang) => lang.code === i18n.language
+    (lang) => lang.code === i18n.resolvedLanguage
   ) || SUPPORTED_LANGUAGES[0];
 
   return (
-    <Select value={i18n.language} onValueChange={handleLanguageChange}>
+    <Select value={currentLanguage.code} onValueChange={handleLanguageChange}>
       <SelectTrigger className="w-auto px-2 gap-2 border-0 bg-transparent focus:ring-0 focus:ring-offset-0 hover:bg-accent/50 transition-colors" aria-label={t('app.selectLanguage')}>
         <Globe className="h-4 w-4" aria-hidden="true" />
         <span className="hidden sm:inline-block text-sm font-medium uppercase">{currentLanguage.code}</span>

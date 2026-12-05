@@ -1,3 +1,4 @@
+import i18n from "@/i18n";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { api } from "@/lib/api";
 import { toast } from "sonner";
@@ -61,10 +62,10 @@ export function useAddHost() {
     mutationFn: (newHost: Partial<Host>) => 
       api.request("/hosts", { method: "POST", body: JSON.stringify(newHost) }),
     onSuccess: () => {
-      toast.success("Host added");
+      toast.success(i18n.t("messages.hostAdded"));
       queryClient.invalidateQueries({ queryKey: ["hosts"] });
     },
-    onError: () => toast.error("Failed to add host"),
+    onError: () => toast.error(i18n.t("messages.hostAddFailed")),
   });
 }
 
@@ -74,10 +75,10 @@ export function useDeleteHost() {
     mutationFn: (domain: string) => 
       api.request(`/hosts/${domain}`, { method: "DELETE" }),
     onSuccess: () => {
-      toast.success("Host deleted");
+      toast.success(i18n.t("messages.hostDeleted"));
       queryClient.invalidateQueries({ queryKey: ["hosts"] });
     },
-    onError: () => toast.error("Failed to delete host"),
+    onError: () => toast.error(i18n.t("messages.hostDeleteFailed")),
   });
 }
 
@@ -87,10 +88,10 @@ export function useAddLocation() {
         mutationFn: ({ domain, location }: { domain: string, location: Location }) => 
             api.request(`/hosts/${domain}/locations`, { method: "POST", body: JSON.stringify(location) }),
         onSuccess: () => {
-            toast.success("Location added");
+            toast.success(i18n.t("messages.locationAdded"));
             queryClient.invalidateQueries({ queryKey: ["hosts"] });
         },
-        onError: () => toast.error("Failed to add location"),
+        onError: () => toast.error(i18n.t("messages.locationAddFailed")),
     });
 }
 
@@ -100,10 +101,10 @@ export function useDeleteLocation() {
         mutationFn: ({ domain, path }: { domain: string, path: string }) => 
             api.request(`/hosts/${domain}/locations?path=${encodeURIComponent(path)}`, { method: "DELETE" }),
         onSuccess: () => {
-            toast.success("Location deleted");
+            toast.success(i18n.t("messages.locationDeleted"));
             queryClient.invalidateQueries({ queryKey: ["hosts"] });
         },
-        onError: () => toast.error("Failed to delete location"),
+        onError: () => toast.error(i18n.t("messages.locationDeleteFailed")),
     });
 }
 
@@ -114,10 +115,10 @@ export function useAddHostHeader() {
     mutationFn: ({ domain, header }: { domain: string, header: Omit<Header, 'id'> }) =>
       api.request(`/hosts/${domain}/headers`, { method: "POST", body: JSON.stringify(header) }),
     onSuccess: () => {
-      toast.success("Header added");
+      toast.success(i18n.t("messages.headerAdded"));
       queryClient.invalidateQueries({ queryKey: ["hosts"] });
     },
-    onError: () => toast.error("Failed to add header"),
+    onError: () => toast.error(i18n.t("messages.headerAddFailed")),
   });
 }
 
@@ -127,10 +128,10 @@ export function useDeleteHostHeader() {
     mutationFn: ({ domain, headerId }: { domain: string, headerId: number }) =>
       api.request(`/hosts/${domain}/headers/${headerId}`, { method: "DELETE" }),
     onSuccess: () => {
-      toast.success("Header deleted");
+      toast.success(i18n.t("messages.headerDeleted"));
       queryClient.invalidateQueries({ queryKey: ["hosts"] });
     },
-    onError: () => toast.error("Failed to delete header"),
+    onError: () => toast.error(i18n.t("messages.headerDeleteFailed")),
   });
 }
 
@@ -149,10 +150,10 @@ export function useAddStream() {
     mutationFn: (newStream: Partial<Stream>) => 
       api.request("/streams", { method: "POST", body: JSON.stringify(newStream) }),
     onSuccess: () => {
-      toast.success("Stream added");
+      toast.success(i18n.t("messages.streamAdded"));
       queryClient.invalidateQueries({ queryKey: ["streams"] });
     },
-    onError: () => toast.error("Failed to add stream"),
+    onError: () => toast.error(i18n.t("messages.streamAddFailed")),
   });
 }
 
@@ -162,9 +163,9 @@ export function useDeleteStream() {
     mutationFn: (port: number) => 
       api.request(`/streams/${port}`, { method: "DELETE" }),
     onSuccess: () => {
-      toast.success("Stream deleted");
+      toast.success(i18n.t("messages.streamDeleted"));
       queryClient.invalidateQueries({ queryKey: ["streams"] });
     },
-    onError: () => toast.error("Failed to delete stream"),
+    onError: () => toast.error(i18n.t("messages.streamDeleteFailed")),
   });
 }
