@@ -66,8 +66,11 @@ pub async fn get_logs(
     Ok(Json(lines))
 }
 
-pub async fn get_error_page(_: Claims) -> String {
-    fs::read_to_string("data/templates/error.html").unwrap_or_default()
+const ERROR_PAGE_PATH: &str = "data/templates/error.html";
+
+/// Returns the error page currently in use (the built-in default until one is saved).
+pub async fn get_error_page(_: Claims, State(state): State<ApiState>) -> String {
+    state.app_state.error_template.load().as_ref().clone()
 }
 
 pub async fn update_error_page(
@@ -82,7 +85,11 @@ pub async fn update_error_page(
         ));
     }
 
-    fs::write("data/templates/error.html", &payload.html)?;
+    // data/templates/ does not exist on a fresh install.
+    if let Some(dir) = Path::new(ERROR_PAGE_PATH).parent() {
+        fs::create_dir_all(dir)?;
+    }
+    fs::write(ERROR_PAGE_PATH, &payload.html)?;
 
     // Audit log
     let _ = db::insert_audit_log(
