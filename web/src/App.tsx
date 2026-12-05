@@ -2,8 +2,8 @@ import { useState, useEffect } from "react";
 import { Toaster, toast } from "sonner";
 import { useTranslation } from "react-i18next";
 import {
-  Lock, Loader2, Menu, LayoutDashboard, Globe, Network, ShieldBan, FileLock2,
-  Users, History, ScrollText, Settings as SettingsIcon, type LucideIcon,
+  Lock, Loader2, Menu, LayoutDashboard, Globe, Route, ShieldBan, FileLock2,
+  Users, History, ScrollText, Cpu, Settings as SettingsIcon, type LucideIcon,
 } from "lucide-react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { ReactQueryDevtools } from "@tanstack/react-query-devtools";
@@ -19,7 +19,8 @@ import {
 
 import { DashboardTab } from "@/components/dashboard/DashboardTab";
 import { HostsTab } from "@/components/hosts/HostsTab";
-import { StreamsTab } from "@/components/streams/StreamsTab";
+import { ForwardTab } from "@/components/forward/ForwardTab";
+import { SystemTab } from "@/components/system/SystemTab";
 import { LogsTab } from "@/components/dashboard/LogsTab";
 import { SettingsTab } from "@/components/dashboard/SettingsTab";
 import { AccessListsTab } from "@/components/access/AccessListsTab";
@@ -33,6 +34,7 @@ import { useCurrentUser } from "@/hooks/useUsers";
 import { AuthContext } from "@/hooks/useAuth";
 import { api } from "@/lib/api";
 import { cn } from "@/lib/utils";
+import { DEFAULT_TAB, forwardSection, readHash } from "@/lib/navigation";
 import appLogo from '@/assets/logo.svg';
 
 const queryClient = new QueryClient({
@@ -148,16 +150,10 @@ interface NavItem {
   content: React.ReactNode;
 }
 
-const DEFAULT_TAB = "dashboard";
-
-function readHash() {
-  return window.location.hash.replace(/^#/, "") || DEFAULT_TAB;
-}
-
 function MainLayout({ onLogout }: { onLogout: () => void }) {
   const { t } = useTranslation();
   const { data: user, isLoading: userLoading } = useCurrentUser();
-  const [requestedTab, setRequestedTab] = useState(readHash);
+  const [route, setRoute] = useState(readHash);
   const [menuOpen, setMenuOpen] = useState(false);
 
   const isAdmin = user?.role === "admin";
@@ -165,7 +161,7 @@ function MainLayout({ onLogout }: { onLogout: () => void }) {
 
   // Keep the selected tab in the URL (#hosts) so reloads and the back button work.
   useEffect(() => {
-    const onHashChange = () => setRequestedTab(readHash());
+    const onHashChange = () => setRoute(readHash());
     window.addEventListener("hashchange", onHashChange);
     window.addEventListener("popstate", onHashChange);
     return () => {
@@ -174,25 +170,35 @@ function MainLayout({ onLogout }: { onLogout: () => void }) {
     };
   }, []);
 
+  // Keeps the tab (and its section, as in #forward/dns) in the URL.
+  const navigate = (tab: string, section?: string) => {
+    const hash = section ? `${tab}/${section}` : tab;
+    setRoute({ tab, section });
+    setMenuOpen(false);
+    if (window.location.hash.replace(/^#/, "") !== hash) window.history.pushState(null, "", `#${hash}`);
+  };
+
   const navItems: NavItem[] = [
     { value: "dashboard", label: t('tabs.dashboard'), icon: LayoutDashboard, content: <DashboardTab /> },
     { value: "hosts", label: t('tabs.hosts'), icon: Globe, content: <HostsTab /> },
-    { value: "streams", label: t('tabs.streams'), icon: Network, content: <StreamsTab /> },
+    {
+      value: "forward", label: t('tabs.forward'), icon: Route,
+      content: <ForwardTab section={forwardSection(route.section)} onSectionChange={(s) => navigate("forward", s)} />,
+    },
     { value: "access", label: t('tabs.accessLists'), icon: ShieldBan, content: <AccessListsTab /> },
     ...(canManageHosts ? [{ value: "certs", label: t('tabs.certificates'), icon: FileLock2, content: <CertificatesTab /> }] : []),
     ...(isAdmin ? [{ value: "users", label: t('tabs.users'), icon: Users, content: <UsersTab /> }] : []),
     { value: "audit", label: t('tabs.auditLogs'), icon: History, content: <AuditLogsTab /> },
     ...(canManageHosts ? [{ value: "logs", label: t('tabs.logs'), icon: ScrollText, content: <LogsTab /> }] : []),
+    ...(isAdmin ? [{ value: "system", label: t('tabs.system'), icon: Cpu, content: <SystemTab /> }] : []),
     ...(isAdmin ? [{ value: "settings", label: t('tabs.settings'), icon: SettingsIcon, content: <SettingsTab /> }] : []),
   ];
 
-  const activeTab = navItems.some((item) => item.value === requestedTab) ? requestedTab : DEFAULT_TAB;
+  const activeTab = navItems.some((item) => item.value === route.tab) ? route.tab : DEFAULT_TAB;
   const activeItem = navItems.find((item) => item.value === activeTab);
 
   const selectTab = (value: string) => {
-    setRequestedTab(value);
-    setMenuOpen(false);
-    if (readHash() !== value) window.history.pushState(null, "", `#${value}`);
+    navigate(value);
     window.scrollTo({ top: 0 });
   };
 

@@ -5,9 +5,10 @@ proxy-manager is packed with features designed for performance and ease of use.
 ## Table of Contents
 - [Proxy Hosts](#proxy-hosts)
 - [SSL/TLS Management](#ssltls-management)
-- [L4 Streams](#l4-streams)
+- [Forward](#forward)
 - [Access Control Lists](#access-control-lists)
 - [Monitoring & Stats](#monitoring--stats)
+- [System](#system)
 
 ## Proxy Hosts
 Manage your HTTP/HTTPS reverse proxy rules with ease.
@@ -25,11 +26,31 @@ Automated certificate management powered by Let's Encrypt and Certbot.
 - **Automatic Renewal**: Certificates are automatically renewed before they expire.
 - **Custom Certificates**: Upload your own existing SSL certificates.
 
-## L4 Streams
+## Forward
+The **Forward** menu sends sites, ports and DNS somewhere else. It has three pages.
+
+### Redirect
+- Send every visitor of a domain to another URL with `301`, `302`, `303`, `307` or `308`.
+- **Keep path**: `old.example.com/a?b=1` goes to `new.example.com/a?b=1`, or turn it off to send everyone to exactly one page.
+- Issue a Let's Encrypt certificate for the old domain from the same page, so `https://` links to it keep working.
+
+### Port
 Forward raw TCP and UDP traffic.
-- **TCP Forwarding**: Perfect for databases (MySQL, Postgres), SSH, etc.
-- **UDP Forwarding**: Suitable for game servers, DNS, and other UDP-based protocols.
-- **Port Mapping**: Map any external port to any internal IP and port.
+- **TCP and UDP**: databases (MySQL, Postgres), SSH, game servers, and anything else that is not HTTP. TCP and UDP can share a port number.
+- **SNI routing**: on one TCP port, send TLS connections to different servers by the server name the client asks for (`*.bka.sh` to one address, `dns.example.com` to another), without decrypting anything. Connections that match no route go to the default destination, or are closed when there is none.
+- **Safe changes**: the port is opened before the change is saved; if it is busy you get the reason and the old forward keeps running. Each forward shows whether it is running.
+- **Access lists**: limit a forward to some IP addresses.
+
+<img width="1300" alt="Port forwarding" src="images/forward.png" />
+
+### DNS
+Answer DNS queries on this server by asking another resolver.
+- Listen on UDP, TCP or both (for example on port 53).
+- Upstream over plain **UDP**, **TCP**, **DNS over TLS (DoT)** or **DNS over HTTPS (DoH)**, with presets for Cloudflare, Google and Quad9.
+- Certificates are verified; connections to the upstream are reused.
+- Clients get `SERVFAIL` when the upstream fails, and big answers are truncated so clients retry over TCP.
+
+<img width="1300" alt="DNS forwarding" src="images/dns-forward.png" />
 
 ## Access Control Lists (ACL)
 Secure your hosts with IP-based or User-based restrictions.
@@ -44,3 +65,12 @@ Keep an eye on your traffic in real-time.
 - **Audit Logs**: Track configuration changes made by administrators.
 - **Access Logs**: View detailed proxy logs for troubleshooting.
 - **Prometheus Metrics**: Export metrics to your existing monitoring stack (Grafana/Prometheus) via the `/metrics` endpoint.
+
+## System
+A read-only page for admins that shows the server proxy-manager runs on, updated every 3 seconds:
+- Operating system, kernel, host name, architecture, uptime and whether it runs in a container.
+- CPU use (total and per core, with load average) and memory, inside the container's limit when there is one, with a chart of the last few minutes.
+- Disks, network interfaces with current traffic, and the proxy-manager process (memory, threads, open files).
+- The ports in use and the settings that come from environment variables (secrets are never shown), the size of the data folder and how many hosts, forwards and users there are.
+
+<img width="1300" alt="System" src="images/system.png" />

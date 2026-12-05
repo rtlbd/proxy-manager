@@ -25,13 +25,14 @@ A guide to the directories and files in this repository.
 - `acme.rs`: SSL certificate automation logic.
 - `state.rs`: Shared application state (ArcSwap).
 - `tls_manager.rs`: SNI-based dynamic TLS certificate selection.
-- `stream_manager.rs`: L4 TCP/UDP stream management.
+- `forward/`: Port forwards (TCP/UDP streams with SNI routing) and the DNS forwarder (UDP, TCP, DoT and DoH upstreams).
+- `system.rs`: OS and resource usage snapshot for the System page.
 
 ## Web UI Structure (`/web/src`)
-- `components/`: UI components, grouped by feature (hosts, streams, access, dns, users, audit, dashboard) plus shared shadcn/ui primitives in `components/ui/`.
+- `components/`: UI components, grouped by feature (hosts, forward, system, access, dns, users, audit, dashboard) plus shared shadcn/ui primitives in `components/ui/`.
 - `hooks/`: Custom React hooks (data fetching with TanStack Query).
 - `lib/`: Utility functions and API client.
-- `locales/`: UI translations (`en`, `it`, `ko`).
+- `locales/`: UI translations (`en`, `bn`).
 - `i18n.ts`: i18n setup.
 
 ## Key Files

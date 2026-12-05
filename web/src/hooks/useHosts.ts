@@ -1,6 +1,6 @@
 import i18n from "@/i18n";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
-import { api } from "@/lib/api";
+import { api, errorDetail } from "@/lib/api";
 import { toast } from "sonner";
 
 export interface Location {
@@ -36,17 +36,11 @@ export interface Host {
   max_request_body_bytes?: number | null;
   redirect_to?: string | null;
   redirect_status?: number;
+  /** Append the request path and query to redirect_to (default true). */
+  redirect_keep_path?: boolean;
   locations?: Location[];
   access_list_id?: number | null;
   headers?: Header[]; // Added headers field
-}
-
-export interface Stream {
-  id: number;
-  listen_port: number;
-  forward_host: string;
-  forward_port: number;
-  protocol: "tcp" | "udp";
 }
 
 export function useHosts() {
@@ -65,7 +59,10 @@ export function useAddHost() {
       toast.success(i18n.t("messages.hostAdded"));
       queryClient.invalidateQueries({ queryKey: ["hosts"] });
     },
-    onError: () => toast.error(i18n.t("messages.hostAddFailed")),
+    onError: (error) => {
+      const detail = errorDetail(error);
+      toast.error(detail ? `${i18n.t("messages.hostAddFailed")}: ${detail}` : i18n.t("messages.hostAddFailed"));
+    },
   });
 }
 
@@ -132,40 +129,5 @@ export function useDeleteHostHeader() {
       queryClient.invalidateQueries({ queryKey: ["hosts"] });
     },
     onError: () => toast.error(i18n.t("messages.headerDeleteFailed")),
-  });
-}
-
-// --- Streams ---
-
-export function useStreams() {
-  return useQuery<Stream[]>({
-    queryKey: ["streams"],
-    queryFn: () => api.request("/streams"),
-  });
-}
-
-export function useAddStream() {
-  const queryClient = useQueryClient();
-  return useMutation({
-    mutationFn: (newStream: Partial<Stream>) => 
-      api.request("/streams", { method: "POST", body: JSON.stringify(newStream) }),
-    onSuccess: () => {
-      toast.success(i18n.t("messages.streamAdded"));
-      queryClient.invalidateQueries({ queryKey: ["streams"] });
-    },
-    onError: () => toast.error(i18n.t("messages.streamAddFailed")),
-  });
-}
-
-export function useDeleteStream() {
-  const queryClient = useQueryClient();
-  return useMutation({
-    mutationFn: (port: number) => 
-      api.request(`/streams/${port}`, { method: "DELETE" }),
-    onSuccess: () => {
-      toast.success(i18n.t("messages.streamDeleted"));
-      queryClient.invalidateQueries({ queryKey: ["streams"] });
-    },
-    onError: () => toast.error(i18n.t("messages.streamDeleteFailed")),
   });
 }

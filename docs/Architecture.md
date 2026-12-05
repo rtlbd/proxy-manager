@@ -21,7 +21,7 @@ graph TD
 - **Port**: 2030
 - **Responsibility**: 
     - Managing user authentication (JWT).
-    - CRUD operations for Proxy Hosts, Streams, and ACLs.
+    - CRUD operations for Proxy Hosts, Redirects, Port and DNS forwards, and ACLs.
     - Interfacing with the SQLite database.
     - Triggering configuration reloads in the Data Plane.
 

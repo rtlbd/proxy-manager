@@ -30,7 +30,8 @@ Unlike traditional proxies, proxy-manager supports **zero-downtime configuration
 
 <img width="1300" alt="proxy-manager dashboard" src="docs/images/dashboard.png" />
 <img width="1300" alt="Proxy hosts" src="docs/images/hosts.png" />
-<img width="1300" alt="L4 streams" src="docs/images/streams.png" />
+<img width="1300" alt="Port forwarding" src="docs/images/forward.png" />
+<img width="1300" alt="System" src="docs/images/system.png" />
 <img width="1300" alt="Access lists" src="docs/images/access-lists.png" />
 
 ## ✨ Features
@@ -41,7 +42,8 @@ Unlike traditional proxies, proxy-manager supports **zero-downtime configuration
 | **🔄 Zero-Downtime** | Dynamic architecture allows configuration changes without restarting the process. |
 | **🔒 SSL Automation** | **HTTP-01** and **DNS-01 (Wildcard)** support via Let's Encrypt. |
 | **🌐 Proxy Hosts** | Easy management of virtual hosts, path routing, and advanced rewriting. |
-| **📡 L4 Streams** | **TCP/UDP** forwarding for databases, game servers, and other non-HTTP services. |
+| **↪️ Forward** | Domain **redirects**, **TCP/UDP** port forwarding with **SNI** routing, and **DNS** forwarding to DNS over TLS/HTTPS. |
+| **🖥️ System** | OS, CPU, memory, disk and network usage of the server at a glance. |
 | **🛡️ Access Control** | Secure your services with IP Whitelists/Blacklists and Basic Authentication. |
 | **📊 Real-time Stats** | Live traffic monitoring, status codes, and historical data visualization. |
 | **📱 Mobile Friendly** | Responsive dashboard that works on phones, tablets and desktops. |
@@ -73,7 +75,7 @@ services:
     image: ghcr.io/rtlbd/proxy-manager:latest
     container_name: proxy-manager
     restart: always
-    network_mode: host # Recommended for performance & L4 streams
+    network_mode: host # Recommended for performance & port/DNS forwards
     env_file: .env     # Admin login, JWT_SECRET and other settings
     volumes:
       - ./data:/app/data        # Database & Certs
@@ -142,7 +144,7 @@ Want to contribute or build from source?
 
 | Path | Contents |
 | :--- | :--- |
-| `src/` | Rust server (API, proxy, TLS, streams) |
+| `src/` | Rust server (API, proxy, TLS, forwards) |
 | `web/` | React + Vite dashboard |
 | `docs/` | Documentation |
 

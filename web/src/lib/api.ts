@@ -32,7 +32,17 @@ export const api = {
     }
 
     if (!res.ok) {
-      throw new ApiError(res.status, res.statusText);
+      // The server explains errors as { error, message }.
+      let message = res.statusText;
+      try {
+        const body = await res.json();
+        if (body && typeof body.message === "string") {
+          message = body.message.replace(/^(Bad request|Forbidden|Resource not found|Configuration error): /, "");
+        }
+      } catch {
+        // not JSON
+      }
+      throw new ApiError(res.status, message);
     }
 
     // Handle empty responses (like 204 No Content)
@@ -47,3 +57,8 @@ export const api = {
     return res.text();
   }
 };
+
+/** The server's explanation of a failed request, if it gave one. */
+export function errorDetail(error: unknown): string {
+  return error instanceof ApiError && error.status >= 400 && error.status < 500 ? error.message : "";
+}

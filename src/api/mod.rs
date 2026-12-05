@@ -2,8 +2,9 @@ pub mod handlers;
 pub mod types;
 
 use crate::db::DbPool;
+use crate::forward::ForwardManager;
 use crate::state::AppState;
-use crate::stream_manager::StreamManager;
+use crate::system::SystemMonitor;
 use axum::{
     Router,
     routing::{delete, get, post, put},
@@ -22,6 +23,7 @@ use handlers::certs::*;
 use handlers::hosts::*;
 use handlers::stats::*;
 use handlers::streams::*;
+use handlers::system::*;
 use handlers::users::*;
 
 #[derive(Clone)]
@@ -29,20 +31,23 @@ pub struct ApiState {
     pub app_state: Arc<AppState>,
     pub db_pool: DbPool,
     pub prometheus_handle: PrometheusHandle,
-    pub stream_manager: Arc<StreamManager>,
+    pub forward_manager: Arc<ForwardManager>,
+    pub system_monitor: Arc<SystemMonitor>,
 }
 
 pub fn router(
     app_state: Arc<AppState>,
     db_pool: DbPool,
     prometheus_handle: PrometheusHandle,
-    stream_manager: Arc<StreamManager>,
+    forward_manager: Arc<ForwardManager>,
+    system_monitor: Arc<SystemMonitor>,
 ) -> Router {
     let state = ApiState {
         app_state,
         db_pool,
         prometheus_handle,
-        stream_manager,
+        forward_manager,
+        system_monitor,
     };
 
     let serve_dir = ServeDir::new("static").not_found_service(ServeFile::new("static/index.html"));
@@ -71,9 +76,21 @@ pub fn router(
         .route("/stats/realtime", get(get_realtime_stats))
         .route("/stats/history", get(get_history_stats))
         .route("/logs", get(get_logs))
+        // System information
+        .route("/system", get(get_system_info))
         // Streams
         .route("/streams", get(list_streams).post(add_stream))
         .route("/streams/{port}", delete(delete_stream_handler))
+        .route(
+            "/streams/{port}/{protocol}",
+            delete(delete_stream_protocol_handler),
+        )
+        // DNS forwards
+        .route(
+            "/dns-forwards",
+            get(list_dns_forwards).post(add_dns_forward),
+        )
+        .route("/dns-forwards/{port}", delete(delete_dns_forward_handler))
         // Settings
         .route(
             "/settings/error-page",

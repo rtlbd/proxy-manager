@@ -142,6 +142,7 @@ jobs:
         run: |
           docker run -d --name pm \
             -p 2030:2030 -p 8080:8080 \
+            -p 5353:5353/udp -p 5353:5353/tcp -p 5354:5354/udp -p 15000:15000 \
             -e PROXY_MANAGER_ADMIN_USERNAME=ci-admin \
             -e PROXY_MANAGER_ADMIN_PASSWORD=ci-password \
             -e JWT_SECRET=ci-secret \
@@ -180,6 +181,43 @@ jobs:
           # Bundled tools are present
           docker exec pm certbot --version
           docker exec pm certbot plugins 2>/dev/null | grep -q dns-cloudflare
+
+      - name: Smoke test forwards and system info
+        run: |
+          set -euo pipefail
+          token=$(curl -fsS -H 'Content-Type: application/json' \
+            -d '{"username":"ci-admin","password":"ci-password"}' \
+            http://127.0.0.1:2030/api/login | jq -r .token)
+          api() { curl -fsS -H "Authorization: Bearer $token" -H 'Content-Type: application/json' "$@"; }
+          # Retries a lookup a few times: the public resolvers are on the internet.
+          resolves() {
+            for i in 1 2 3 4 5; do
+              answer=$(dig "$@" +short +time=5 +tries=1 example.com A || true)
+              if grep -qE '^[0-9.]+$' <<< "$answer"; then return 0; fi
+              sleep 2
+            done
+            echo "no answer from dig $*"; return 1
+          }
+          # TCP port forward: 15000 -> the dashboard inside the container
+          api -d '{"listen_port":15000,"protocol":"tcp","forward_host":"127.0.0.1","forward_port":2030}' \
+            http://127.0.0.1:2030/api/streams
+          curl -fsS http://127.0.0.1:15000/ | grep -q '<div id="root">'
+          api http://127.0.0.1:2030/api/streams | jq -e '.[0].status == "running"'
+          # A busy port is refused with the reason
+          code=$(curl -s -o /dev/null -w '%{http_code}' -H "Authorization: Bearer $token" -H 'Content-Type: application/json' \
+            -d '{"listen_port":2030,"protocol":"tcp","forward_host":"127.0.0.1","forward_port":1}' \
+            http://127.0.0.1:2030/api/streams)
+          test "$code" = 400
+          # DNS forwards: DoT and DoH upstreams (checks the image's CA certificates)
+          api -d '{"listen_port":5353,"listen_protocol":"both","upstream_type":"dot","upstream":"1.1.1.1","tls_name":"cloudflare-dns.com"}' \
+            http://127.0.0.1:2030/api/dns-forwards
+          api -d '{"listen_port":5354,"listen_protocol":"udp","upstream_type":"doh","upstream":"https://cloudflare-dns.com/dns-query"}' \
+            http://127.0.0.1:2030/api/dns-forwards
+          resolves @127.0.0.1 -p 5353
+          resolves @127.0.0.1 -p 5353 +tcp
+          resolves @127.0.0.1 -p 5354
+          # System page data
+          api http://127.0.0.1:2030/api/system | jq -e '.os.kernel != "" and .cpu.logical_cores > 0 and .memory.total > 0'
 
       - name: Container logs
         if: always()

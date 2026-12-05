@@ -24,6 +24,7 @@
 - **High Performance**: Built on Cloudflare's Pingora framework.
 - **Zero-Downtime**: Update configurations without restarting the server.
 - **Automated SSL**: HTTP-01 and DNS-01 (Wildcard) support via Let's Encrypt.
-- **L4 Streams**: TCP and UDP port forwarding.
+- **Forward**: domain redirects, TCP/UDP port forwarding with SNI routing, and DNS forwarding to DNS over TLS/HTTPS.
+- **System**: OS, CPU, memory, disk and network usage at a glance.
 - **Access Control**: IP whitelisting/blacklisting and Basic Auth.
 - **Monitoring**: Real-time traffic stats and audit logs.

@@ -25,6 +25,12 @@ Currently, password reset is available via the database.
 2. Update the password hash for the admin user (requires manual hash generation or using a tool).
 *Future updates will include a CLI tool for password resets.*
 
+### Can I forward plain DNS (port 53) to a DNS over TLS server?
+Yes, with **Forward → DNS**: listen on 53 (UDP + TCP) and choose **DNS over TLS** as the upstream. A **Forward → Port** stream from 53 to 853 does not work for ordinary clients, because it copies bytes without changing the protocol: the client would have to speak TLS itself.
+
+### A forward shows "Error" or cannot be saved
+The port is probably used by another program (on port 53, often `systemd-resolved`), or it is below 1024 and proxy-manager has no permission to use it. The message says which. When saving fails, the old forward on that port keeps running.
+
 ### Port 80/443 is already in use
 This usually happens if another web server is running. Stop any existing Nginx, Apache, or Traefik services before starting proxy-manager.
 
