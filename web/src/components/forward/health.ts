@@ -1,6 +1,6 @@
 import type { TFunction } from "i18next";
 import { useTranslation } from "react-i18next";
-import type { Balance } from "@/hooks/useForward";
+import type { Balance, FirewallStatus } from "@/hooks/useForward";
 
 export const BALANCES: Balance[] = ["fastest", "round_robin", "failover"];
 
@@ -19,4 +19,12 @@ export function useAgo() {
 
 export function intervalText(secs: number, t: TFunction) {
   return secs % 60 === 0 ? t('health.everyMinutes', { n: secs / 60 }) : t('health.everySeconds', { n: secs });
+}
+
+/** "open" when every firewall layer allows all of `ports` (e.g. "53/udp"),
+ *  "missing" when one does not, `null` when no rules are managed. */
+export function firewallPortState(status: FirewallStatus | undefined, ports: string[]): "open" | "missing" | null {
+  if (!status || ports.length === 0 || status.layers.length === 0) return null;
+  if (status.state !== "ok" && status.state !== "error") return null;
+  return status.layers.every(l => ports.every(p => l.ports.includes(p))) ? "open" : "missing";
 }

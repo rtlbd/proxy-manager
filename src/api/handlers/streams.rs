@@ -877,6 +877,23 @@ pub async fn delete_dns_forward_handler(
     Ok(StatusCode::OK)
 }
 
+/// Whether the forwards' ports are open in the host firewall.
+pub async fn get_firewall_status(
+    _: Claims,
+    State(state): State<ApiState>,
+) -> Json<crate::forward::firewall::FirewallStatus> {
+    Json(state.forward_manager.firewall.status())
+}
+
+/// Checks the firewall now (e.g. after `ufw reload`) and returns its state.
+pub async fn sync_firewall(
+    claims: Claims,
+    State(state): State<ApiState>,
+) -> Result<Json<crate::forward::firewall::FirewallStatus>, AppError> {
+    require_operator(&claims)?;
+    Ok(Json(state.forward_manager.sync_firewall().await))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

@@ -104,6 +104,9 @@ pub fn router(
             "/dns-forwards/{port}/check",
             post(check_dns_forward_handler),
         )
+        // Host firewall (ports of streams and DNS forwards)
+        .route("/firewall", get(get_firewall_status))
+        .route("/firewall/sync", post(sync_firewall))
         // Settings
         .route(
             "/settings/error-page",

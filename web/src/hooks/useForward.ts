@@ -160,6 +160,7 @@ export function useSaveStream() {
     onSuccess: () => {
       toast.success(i18n.t("messages.streamAdded"));
       queryClient.invalidateQueries({ queryKey: ["streams"] });
+      refreshFirewallSoon(queryClient);
     },
     onError: (error) => failed("messages.streamAddFailed", error),
   });
@@ -173,6 +174,7 @@ export function useDeleteStream() {
     onSuccess: () => {
       toast.success(i18n.t("messages.streamDeleted"));
       queryClient.invalidateQueries({ queryKey: ["streams"] });
+      refreshFirewallSoon(queryClient);
     },
     onError: (error) => failed("messages.streamDeleteFailed", error),
   });
@@ -210,6 +212,7 @@ export function useSaveDnsForward() {
     onSuccess: () => {
       toast.success(i18n.t("messages.dnsForwardSaved"));
       queryClient.invalidateQueries({ queryKey: ["dnsForwards"] });
+      refreshFirewallSoon(queryClient);
     },
     onError: (error) => failed("messages.dnsForwardSaveFailed", error),
   });
@@ -222,9 +225,61 @@ export function useDeleteDnsForward() {
     onSuccess: () => {
       toast.success(i18n.t("messages.dnsForwardDeleted"));
       queryClient.invalidateQueries({ queryKey: ["dnsForwards"] });
+      refreshFirewallSoon(queryClient);
     },
     onError: (error) => failed("messages.dnsForwardDeleteFailed", error),
   });
+}
+
+// --- Host firewall (ports of streams and DNS forwards) ---
+
+export type FirewallState = "pending" | "ok" | "unavailable" | "error" | "off";
+
+/** A chain proxy-manager puts its rules in. */
+export interface FirewallLayer {
+  kind: "ufw" | "iptables" | "nftables";
+  /** e.g. "iptables-nft ufw-user-input" or "nft inet filter input". */
+  chain: string;
+  /** Ports allowed there, e.g. "853/tcp". */
+  ports: string[];
+}
+
+export interface FirewallStatus {
+  mode: "auto" | "off";
+  state: FirewallState;
+  message: string | null;
+  /** Empty with state "ok": nothing blocks incoming connections. */
+  layers: FirewallLayer[];
+  /** Ports that should be open (the running listeners). */
+  ports: string[];
+  checked_at: number | null;
+}
+
+export function useFirewall() {
+  return useQuery<FirewallStatus>({
+    queryKey: ["firewall"],
+    queryFn: () => api.request("/firewall"),
+    refetchInterval: LIVE_REFRESH_MS,
+  });
+}
+
+/** Checks the firewall now (e.g. after `ufw reload`). */
+export function useSyncFirewall() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (): Promise<FirewallStatus> => api.request("/firewall/sync", { method: "POST" }),
+    onSuccess: (status) => {
+      queryClient.setQueryData(["firewall"], status);
+      toast.success(i18n.t("messages.checked"));
+    },
+    onError: (error) => failed("messages.checkFailed", error),
+  });
+}
+
+/** The firewall is updated just after a forward changes: look again shortly. */
+function refreshFirewallSoon(queryClient: ReturnType<typeof useQueryClient>) {
+  queryClient.invalidateQueries({ queryKey: ["firewall"] });
+  setTimeout(() => queryClient.invalidateQueries({ queryKey: ["firewall"] }), 1500);
 }
 
 // --- Redirects (hosts with a redirect URL) ---

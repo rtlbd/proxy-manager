@@ -104,7 +104,7 @@ In **Settings → Telegram alerts** (admins only):
 You get a message when a destination or upstream goes down (🔴) or comes back (🟢, with how long it was down), and when a forward cannot start. The token is stored in the database and never shown again; leave the field empty to keep it.
 
 ### Publishing the ports
-With `network_mode: host`, forwards are reachable as soon as they are added. With published ports (`ports:` in `docker-compose.yml`), publish each forward port as well, for example `"53:53/udp"` and `"53:53/tcp"`, and recreate the container. Open the ports in your firewall too.
+With `network_mode: host`, forwards are reachable as soon as they are added, and their ports are allowed in the server's firewall (ufw, iptables or nftables) automatically when the container has `cap_add: [NET_ADMIN]`; see [Deployment → Host firewall](Deployment.md#host-firewall). The box above each forward list shows what was opened. With published ports (`ports:` in `docker-compose.yml`), publish each forward port as well, for example `"53:53/udp"` and `"53:53/tcp"`, and recreate the container. A cloud firewall (security group) is never changed: open the port there yourself.
 
 ## 5. Access Control Lists
 Create an ACL to restrict access to your Proxy Hosts.
@@ -128,6 +128,7 @@ All settings can be put in a `.env` file in the project root. Copy [`.env.exampl
 | `PROXY_MANAGER_TRUSTED_PROXY_IPS` (or `TRUSTED_PROXY_IPS`) | loopback only | Comma-separated IPs of reverse proxies/load balancers in front of proxy-manager whose `X-Forwarded-*` headers are trusted. |
 | `PROXY_MANAGER_BLOCKED_IPS` (or `BLOCKED_IPS`) | none | Comma-separated client IPs whose connections are rejected before any HTTP processing. |
 | `PROXY_MANAGER_TELEGRAM_API_URL` | `https://api.telegram.org` | Address of the Telegram Bot API, for a self-hosted Bot API server. |
+| `PROXY_MANAGER_FIREWALL` | `auto` | `auto`: allow the listening ports of running port and DNS forwards in the host firewall (needs root or `NET_ADMIN`). `off`: leave the firewall alone; rules added earlier are removed at start. |
 | `PROXY_MANAGER_UPSTREAM_BODY_THROTTLE_MS` | off | Delay in milliseconds applied after each chunk of an upstream response body. This slows responses down and is mainly useful for testing. |
 | `PROXY_MANAGER_HTTP_PORT` | `80` | Host port for HTTP (Docker Compose port mapping only). |
 | `PROXY_MANAGER_HTTPS_PORT` | `443` | Host port for HTTPS (Docker Compose port mapping only). |

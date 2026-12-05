@@ -25,7 +25,7 @@ A guide to the directories and files in this repository.
 - `acme.rs`: SSL certificate automation logic.
 - `state.rs`: Shared application state (ArcSwap).
 - `tls_manager.rs`: SNI-based dynamic TLS certificate selection.
-- `forward/`: Port forwards (TCP/UDP streams with SNI routing) and the DNS forwarder (UDP, TCP, DoT and DoH upstreams).
+- `forward/`: Port forwards (TCP/UDP streams with SNI routing), the DNS forwarder (UDP, TCP, DoT and DoH upstreams), and `firewall.rs`, which allows the forwards' ports in the host firewall (ufw, iptables, nftables).
 - `system.rs`: OS and resource usage snapshot for the System page.
 - `tools/`: The diagnostic tools (DNS lookup, port check, HTTP tester, TLS inspector, Let's Encrypt pre-flight, route tester) and their per-user limits.
 - `proxy/routing.rs`: Routing decisions shared by the proxy and the route tester.

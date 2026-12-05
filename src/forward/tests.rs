@@ -704,6 +704,7 @@ async fn test_manager() -> ForwardManager {
         Arc::new(AppState::new()),
         HashSet::new(),
         Notifier::disabled(),
+        super::firewall::Mode::Off,
     )
 }
 

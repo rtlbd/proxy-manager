@@ -72,8 +72,10 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             state_for_init.clone(),
             crate::proxy::connection_filter::blocked_ips_from_env(),
             notify::Notifier::start(pool.clone()),
+            crate::forward::firewall::Mode::from_env(),
         ));
         forward_manager.start_all().await;
+        forward_manager.start_firewall();
 
         // 4. Start the API server (port 2030)
         let pool_for_api = pool.clone();
