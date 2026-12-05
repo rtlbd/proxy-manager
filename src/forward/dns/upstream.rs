@@ -189,7 +189,7 @@ pub enum Upstream {
 /// (`/usr/local/ssl`), not where the system keeps them (`/etc/ssl` on Alpine
 /// and Debian), so they are loaded from the usual places here, as native-tls
 /// does for DoH. `SSL_CERT_FILE` and `SSL_CERT_DIR` still win.
-fn load_system_roots(builder: &mut SslConnectorBuilder) {
+pub(crate) fn load_system_roots(builder: &mut SslConnectorBuilder) {
     static ROOTS: LazyLock<openssl_probe::ProbeResult> = LazyLock::new(openssl_probe::probe);
     if let Some(file) = &ROOTS.cert_file
         && let Err(e) = builder.load_verify_locations(Some(file), None)

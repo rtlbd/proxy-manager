@@ -43,6 +43,7 @@ Unlike traditional proxies, proxy-manager supports **zero-downtime configuration
 | **🔒 SSL Automation** | **HTTP-01** and **DNS-01 (Wildcard)** support via Let's Encrypt. |
 | **🌐 Proxy Hosts** | Easy management of virtual hosts, path routing, and advanced rewriting. |
 | **↪️ Forward** | Domain **redirects**, **TCP/UDP** port forwarding with **SNI** routing, and **DNS** forwarding to DNS over TLS/HTTPS. |
+| **🧰 Tools** | SSL pre-flight for Let's Encrypt, DNS lookup against any server (UDP/TCP/DoT/DoH, repeat and compare), port check, HTTP tester, SSL inspector and a route tester. |
 | **🖥️ System** | OS, CPU, memory, disk and network usage of the server at a glance. |
 | **🛡️ Access Control** | Secure your services with IP Whitelists/Blacklists and Basic Authentication. |
 | **📊 Real-time Stats** | Live traffic monitoring, status codes, and historical data visualization. |

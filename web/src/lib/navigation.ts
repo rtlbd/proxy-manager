@@ -13,6 +13,13 @@ export function readHash(): { tab: string; section: string | undefined } {
   return { tab, section };
 }
 
+export const TOOLS_SECTIONS = ["preflight", "dns", "connect", "ssl", "route"] as const;
+export type ToolsSection = (typeof TOOLS_SECTIONS)[number];
+
+export function toolsSection(section: string | undefined): ToolsSection {
+  return TOOLS_SECTIONS.find(s => s === section) ?? "dns";
+}
+
 export function forwardSection(section: string | undefined): ForwardSection {
   return FORWARD_SECTIONS.find(s => s === section) ?? "redirect";
 }

@@ -25,6 +25,7 @@ use handlers::settings::*;
 use handlers::stats::*;
 use handlers::streams::*;
 use handlers::system::*;
+use handlers::tools::*;
 use handlers::users::*;
 
 #[derive(Clone)]
@@ -34,6 +35,8 @@ pub struct ApiState {
     pub prometheus_handle: PrometheusHandle,
     pub forward_manager: Arc<ForwardManager>,
     pub system_monitor: Arc<SystemMonitor>,
+    /// Per-user limits of the diagnostic tools.
+    pub tools: Arc<crate::tools::ToolsState>,
 }
 
 pub fn router(
@@ -49,6 +52,7 @@ pub fn router(
         prometheus_handle,
         forward_manager,
         system_monitor,
+        tools: Arc::default(),
     };
 
     let serve_dir = ServeDir::new("static").not_found_service(ServeFile::new("static/index.html"));
@@ -144,7 +148,14 @@ pub fn router(
         .route("/users/me", get(get_current_user))
         .route("/users/me/password", put(change_own_password))
         // Audit Logs
-        .route("/audit-logs", get(get_audit_logs_handler));
+        .route("/audit-logs", get(get_audit_logs_handler))
+        // Diagnostic tools (operators and admins)
+        .route("/tools/dns", post(tool_dns))
+        .route("/tools/port", post(tool_port))
+        .route("/tools/http", post(tool_http))
+        .route("/tools/tls", post(tool_tls))
+        .route("/tools/preflight", post(tool_preflight))
+        .route("/tools/route", post(tool_route));
 
     // Assemble the full router
     Router::new()

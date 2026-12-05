@@ -49,6 +49,12 @@ const actionColors: Record<string, string> = {
   remove_client: "bg-red-500/10 text-red-700 dark:text-red-400 border-red-500/20 hover:bg-red-500/20",
   add_ip: "bg-green-500/10 text-green-700 dark:text-green-400 border-green-500/20 hover:bg-green-500/20",
   remove_ip: "bg-red-500/10 text-red-700 dark:text-red-400 border-red-500/20 hover:bg-red-500/20",
+  tool_dns: "bg-indigo-500/10 text-indigo-700 dark:text-indigo-400 border-indigo-500/20 hover:bg-indigo-500/20",
+  tool_port: "bg-indigo-500/10 text-indigo-700 dark:text-indigo-400 border-indigo-500/20 hover:bg-indigo-500/20",
+  tool_http: "bg-indigo-500/10 text-indigo-700 dark:text-indigo-400 border-indigo-500/20 hover:bg-indigo-500/20",
+  tool_tls: "bg-indigo-500/10 text-indigo-700 dark:text-indigo-400 border-indigo-500/20 hover:bg-indigo-500/20",
+  tool_preflight: "bg-indigo-500/10 text-indigo-700 dark:text-indigo-400 border-indigo-500/20 hover:bg-indigo-500/20",
+  tool_route: "bg-indigo-500/10 text-indigo-700 dark:text-indigo-400 border-indigo-500/20 hover:bg-indigo-500/20",
 };
 
 function formatTimestamp(timestamp: number): string {
@@ -139,6 +145,7 @@ export function AuditLogsTab() {
                 <SelectItem value="stream">{t('audit.resources.stream')}</SelectItem>
                 <SelectItem value="access_list">{t('audit.resources.access_list')}</SelectItem>
                 <SelectItem value="cert">{t('audit.resources.certificate')}</SelectItem>
+                <SelectItem value="tool">{t('audit.resources.tool')}</SelectItem>
               </SelectContent>
             </Select>
           </div>

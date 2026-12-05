@@ -1,5 +1,6 @@
 pub mod connection_filter;
 pub mod filters;
+pub mod routing;
 
 use self::filters::{FilterResult, ProxyFilter};
 use crate::constants;
@@ -36,14 +37,14 @@ pub struct ProxyCtx {
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-struct EffectiveUpstreamConfig {
-    connection_timeout_ms: u64,
-    read_timeout_ms: Option<u64>,
-    write_timeout_ms: Option<u64>,
-    max_request_body_bytes: Option<u64>,
+pub(crate) struct EffectiveUpstreamConfig {
+    pub(crate) connection_timeout_ms: u64,
+    pub(crate) read_timeout_ms: Option<u64>,
+    pub(crate) write_timeout_ms: Option<u64>,
+    pub(crate) max_request_body_bytes: Option<u64>,
 }
 
-fn resolve_effective_upstream_config(
+pub(crate) fn resolve_effective_upstream_config(
     host: &HostConfig,
     location: Option<&LocationConfig>,
     is_upgrade_request: bool,
@@ -160,21 +161,14 @@ impl ProxyHttp for DynamicProxy {
 
         // 2. Parse the Host
         // Prioritize URI host (handles HTTP/2 :authority and HTTP/1.1 parsed host)
-        let host = if let Some(h) = session.req_header().uri.host() {
-            h.to_string()
-        } else {
-            // Fallback to manual Host header parsing
+        let host = routing::request_host(
+            session.req_header().uri.host(),
             session
                 .req_header()
                 .headers
                 .get("Host")
-                .and_then(|h| h.to_str().ok())
-                .unwrap_or_default()
-                .split(':')
-                .next()
-                .unwrap_or_default()
-                .to_string()
-        };
+                .and_then(|h| h.to_str().ok()),
+        );
 
         ctx.host = host.clone();
 
@@ -198,16 +192,7 @@ impl ProxyHttp for DynamicProxy {
 
             // 4. Location Matching
             let path = session.req_header().uri.path();
-            let mut best_match_len = 0;
-            let mut matched_loc = None;
-
-            for loc in &host_config.locations {
-                if path.starts_with(&loc.path) && loc.path.len() > best_match_len {
-                    matched_loc = Some(loc.clone());
-                    best_match_len = loc.path.len();
-                }
-            }
-            ctx.matched_location = matched_loc;
+            ctx.matched_location = routing::match_location(&host_config, path).cloned();
 
             let effective_config = resolve_effective_upstream_config(
                 &host_config,
@@ -277,18 +262,7 @@ impl ProxyHttp for DynamicProxy {
             && loc.rewrite
         {
             let original_path = session.req_header().uri.path().to_string();
-            if original_path.starts_with(&loc.path) {
-                let rewritten_path = if original_path.len() == loc.path.len() {
-                    "/".to_string()
-                } else {
-                    let suffix = &original_path[loc.path.len()..];
-                    if suffix.starts_with('/') {
-                        suffix.to_string()
-                    } else {
-                        format!("/{}", suffix)
-                    }
-                };
-
+            if let Some(rewritten_path) = routing::rewrite_path(&loc.path, &original_path) {
                 let new_uri = if let Some(query) = session.req_header().uri.query() {
                     format!("{}?{}", rewritten_path, query)
                 } else {
@@ -377,22 +351,12 @@ impl ProxyHttp for DynamicProxy {
             // Check matched_location first, then host_config.
             // Both now support multiple targets (Vec<String>).
 
-            let (targets, scheme, verify_ssl, upstream_sni) =
-                if let Some(loc) = &ctx.matched_location {
-                    (
-                        &loc.targets,
-                        &loc.scheme,
-                        loc.verify_ssl,
-                        loc.upstream_sni.as_ref(),
-                    )
-                } else {
-                    (
-                        &host_config.targets,
-                        &host_config.scheme,
-                        host_config.verify_ssl,
-                        host_config.upstream_sni.as_ref(),
-                    )
-                };
+            let routing::UpstreamPlan {
+                targets,
+                scheme,
+                verify_ssl,
+                upstream_sni,
+            } = routing::upstream_plan(host_config, ctx.matched_location.as_ref());
 
             // Select a target using simple Random Load Balancing
             // If targets is empty (shouldn't happen with valid config), error out.

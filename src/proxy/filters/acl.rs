@@ -24,39 +24,13 @@ impl ProxyFilter for AclFilter {
             && let Some(acl_id) = host_config.access_list_id
             && let Some(acl) = self.state.get_access_list(acl_id)
         {
-            // (A) IP-based filtering
+            // (A) IP rules: the same decision as for port and DNS forwards.
             if !acl.ips.is_empty() {
-                let client_ip = trusted_proxy::effective_client_ip(session)
-                    .map(|ip| ip.to_string())
-                    .unwrap_or_default();
-
-                let mut ip_allowed = true;
-                let mut has_allow_rules = false;
-
-                for rule in &acl.ips {
-                    if rule.action == "allow" {
-                        has_allow_rules = true;
-                        if rule.ip == client_ip {
-                            ip_allowed = true;
-                            break;
-                        } else {
-                            ip_allowed = false;
-                        }
-                    } else if rule.action == "deny" && rule.ip == client_ip {
-                        tracing::warn!(
-                            "⛔ Access Denied (IP Blocked): {} -> {}",
-                            client_ip,
-                            ctx.host
-                        );
-                        let _ = session.respond_error(constants::http::FORBIDDEN).await;
-                        return Ok(FilterResult::Handled);
-                    }
-                }
-
-                if has_allow_rules && !ip_allowed {
+                let client_ip = trusted_proxy::effective_client_ip(session);
+                if !acl.allows_client(client_ip) {
                     tracing::warn!(
-                        "⛔ Access Denied (IP Not Allowed): {} -> {}",
-                        client_ip,
+                        "⛔ Access denied by IP rules: {} -> {}",
+                        client_ip.map(|ip| ip.to_string()).unwrap_or_default(),
                         ctx.host
                     );
                     let _ = session.respond_error(constants::http::FORBIDDEN).await;

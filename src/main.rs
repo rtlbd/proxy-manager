@@ -12,6 +12,7 @@ mod proxy;
 mod state;
 mod system;
 mod tls_manager;
+mod tools;
 
 use crate::forward::ForwardManager;
 use crate::proxy::DynamicProxy;
@@ -214,7 +215,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
 
     // Configure SNI-based dynamic certificate selection
     let cert_manager = match tls_manager::DynamicCertManager::new(
-        "data/certs",
+        constants::cert::DIR,
         "data/certs/default.crt",
         "data/certs/default.key",
     ) {

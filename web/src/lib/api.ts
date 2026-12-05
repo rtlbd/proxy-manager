@@ -2,9 +2,12 @@ const API_BASE = "/api";
 
 export class ApiError extends Error {
   public status: number;
-  constructor(status: number, message: string) {
+  /** Seconds to wait before trying again (429 Too Many Requests). */
+  public retryAfter: number | null;
+  constructor(status: number, message: string, retryAfter: number | null = null) {
     super(message);
     this.status = status;
+    this.retryAfter = retryAfter;
   }
 }
 
@@ -37,12 +40,13 @@ export const api = {
       try {
         const body = await res.json();
         if (body && typeof body.message === "string") {
-          message = body.message.replace(/^(Bad request|Forbidden|Resource not found|Configuration error): /, "");
+          message = body.message.replace(/^(Bad request|Forbidden|Resource not found|Configuration error|Too many requests): /, "");
         }
       } catch {
         // not JSON
       }
-      throw new ApiError(res.status, message);
+      const retryAfter = Number(res.headers.get("retry-after"));
+      throw new ApiError(res.status, message, Number.isFinite(retryAfter) && retryAfter > 0 ? retryAfter : null);
     }
 
     // Handle empty responses (like 204 No Content)
