@@ -1,19 +1,21 @@
 services:
-  pingora-proxy-dev:
+  proxy-manager-dev:
     build: 
       context: .
       dockerfile: Dockerfile
-    container_name: pingora-proxy-dev
+    container_name: proxy-manager-dev
     restart: unless-stopped
     ports:
       - "8080:8080"   # HTTP Proxy
-      - "81:81"       # Dashboard/API
+      - "2030:2030"   # Dashboard/API
       - "443:443"     # HTTPS Proxy
     volumes:
       - ./data:/app/data        # Persistence
       - ./letsencrypt:/etc/letsencrypt
       - ./logs:/app/logs        # Logs
-    environment:
+    env_file:
+      - path: .env
+        required: false
+    environment:   # overrides .env for local development
       - JWT_SECRET=dev_secret_key
       - RUST_LOG=debug
-      - PPM_TRUSTED_PROXY_IPS=${PPM_TRUSTED_PROXY_IPS:-127.0.0.1}

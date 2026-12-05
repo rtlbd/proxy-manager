@@ -2,6 +2,8 @@
 target/
 **/*.rs.bk
 .env
+.env.*
+!.env.example
 
 # Node.js
 node_modules/
@@ -26,14 +28,17 @@ certs/
 # OS
 Thumbs.db
 
-# Frontend specific
-frontend/dist/
-frontend/.env
-frontend/.env.local
-frontend/.env.*.local
+# Web UI specific
+web/dist/
+web/.env
+web/.env.local
+web/.env.*.local
 
-# Backend specific
-backend/static/
+# Built web UI served by the binary
+static/
+
+# Runtime data
+letsencrypt/
 
 # Logs
 logs

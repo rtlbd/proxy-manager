@@ -1,16 +1,16 @@
 <div align="center">
 
-<img width="180" height="180" src="https://github.com/user-attachments/assets/3c9ec9cd-02f6-4a96-85e8-c125adb628cb" alt="Pingora Proxy Manager Logo" />
+<img width="180" height="180" src="docs/images/logo.svg" alt="proxy-manager logo" />
 
-# Pingora Proxy Manager
+# proxy-manager
 
 **High-Performance • Zero-Downtime • Modern UI**
 
 Built on Cloudflare's [Pingora](https://github.com/cloudflare/pingora) and Rust.
 
-[![GitHub Wiki](https://img.shields.io/badge/Documentation-Wiki-book?style=for-the-badge&logo=gitbook&logoColor=white)](https://github.com/DDULDDUCK/pingora-proxy-manager/wiki)
+[![Documentation](https://img.shields.io/badge/Documentation-docs-book?style=for-the-badge&logo=gitbook&logoColor=white)](docs/README.md)
 [![License](https://img.shields.io/badge/License-MIT-blue.svg?style=for-the-badge)](LICENSE)
-[![Docker](https://img.shields.io/badge/Docker-Hub-blue.svg?style=for-the-badge&logo=docker&logoColor=white)](https://hub.docker.com/r/dduldduck/pingora-proxy-manager)
+[![Container](https://img.shields.io/badge/Container-ghcr.io-blue.svg?style=for-the-badge&logo=docker&logoColor=white)](https://github.com/rtlbd/proxy-manager/pkgs/container/proxy-manager)
 
 [![Rust](https://img.shields.io/badge/Backend-Rust-black?style=flat-square&logo=rust)](https://www.rust-lang.org/)
 [![React](https://img.shields.io/badge/Frontend-React_19-black?style=flat-square&logo=react)](https://react.dev/)
@@ -24,14 +24,14 @@ Built on Cloudflare's [Pingora](https://github.com/cloudflare/pingora) and Rust.
 
 ## 📖 Overview
 
-**Pingora Proxy Manager** is a next-generation reverse proxy solution designed for speed and reliability. It combines the raw performance of Rust and Cloudflare's Pingora framework with a beautiful, modern React dashboard.
+**proxy-manager** is a next-generation reverse proxy solution designed for speed and reliability. It combines the raw performance of Rust and Cloudflare's Pingora framework with a beautiful, modern React dashboard.
 
-Unlike traditional proxies, PPM supports **zero-downtime configuration reloading**, meaning your active connections are never dropped when you add hosts or change SSL settings.
+Unlike traditional proxies, proxy-manager supports **zero-downtime configuration reloading**, meaning your active connections are never dropped when you add hosts or change SSL settings.
 
-<img width="1302" height="724" alt="image" src="https://github.com/user-attachments/assets/aeb84f5a-5db8-4f8a-94cc-d355301907f4" />
-<img width="1301" height="707" alt="image" src="https://github.com/user-attachments/assets/62add77b-a909-4ffb-8102-3b57c2007c3b" />
-<img width="1289" height="637" alt="image" src="https://github.com/user-attachments/assets/9d0e3a07-f79a-4f45-9fe3-d97ae9867fef" />
-<img width="1301" height="538" alt="image" src="https://github.com/user-attachments/assets/a1dfd699-492f-4218-8a23-579e9fdb17aa" />
+<img width="1300" alt="proxy-manager dashboard" src="docs/images/dashboard.png" />
+<img width="1300" alt="Proxy hosts" src="docs/images/hosts.png" />
+<img width="1300" alt="L4 streams" src="docs/images/streams.png" />
+<img width="1300" alt="Access lists" src="docs/images/access-lists.png" />
 
 ## ✨ Features
 
@@ -44,33 +44,46 @@ Unlike traditional proxies, PPM supports **zero-downtime configuration reloading
 | **📡 L4 Streams** | **TCP/UDP** forwarding for databases, game servers, and other non-HTTP services. |
 | **🛡️ Access Control** | Secure your services with IP Whitelists/Blacklists and Basic Authentication. |
 | **📊 Real-time Stats** | Live traffic monitoring, status codes, and historical data visualization. |
+| **📱 Mobile Friendly** | Responsive dashboard that works on phones, tablets and desktops. |
 | **🐳 Docker Ready** | Single-container deployment with a lightweight footprint. |
 
 ## 🚀 Quick Start
 
 The fastest way to get started is using **Docker Compose**.
 
-### 1. Create `docker-compose.yml`
+### 1. Create `.env`
+
+```bash
+curl -o .env https://raw.githubusercontent.com/rtlbd/proxy-manager/main/.env.example
+```
+
+Open `.env` and set at least:
+
+- `PROXY_MANAGER_ADMIN_USERNAME` / `PROXY_MANAGER_ADMIN_PASSWORD`: your dashboard login (used to create the first admin account)
+- `JWT_SECRET`: a long random string, e.g. from `openssl rand -hex 32`
+- `ACME_CONTACT_EMAIL`: your email for Let's Encrypt
+
+Every available setting is described in [`.env.example`](.env.example).
+
+### 2. Create `docker-compose.yml`
 
 ```yaml
 services:
-  pingora-proxy:
-    image: dduldduck/pingora-proxy-manager:latest
-    container_name: pingora-proxy
+  proxy-manager:
+    image: ghcr.io/rtlbd/proxy-manager:latest
+    container_name: proxy-manager
     restart: always
     network_mode: host # Recommended for performance & L4 streams
+    env_file: .env     # Admin login, JWT_SECRET and other settings
     volumes:
       - ./data:/app/data        # Database & Certs
       - ./letsencrypt:/etc/letsencrypt # Certbot account, renewal, and live cert state
       - ./logs:/app/logs        # Access Logs
-    environment:
-      - JWT_SECRET=changeme_in_production_please
-      - RUST_LOG=info
 ```
 
-> **Note**: We recommend `network_mode: host` for best performance and simplified port management. If you prefer bridge mode, ensure you map ports `80:8080`, `443:443`, and `81:81`.
+> **Note**: We recommend `network_mode: host` for best performance and simplified port management. If you prefer bridge mode, ensure you map ports `80:8080`, `443:443`, and `2030:2030`.
 >
-> For Let's Encrypt, keep both `./data:/app/data` and `./letsencrypt:/etc/letsencrypt` mounted. HTTP-01 validation reaches PPM over host port 80, which the container forwards to the app's internal port 8080.
+> For Let's Encrypt, keep both `./data:/app/data` and `./letsencrypt:/etc/letsencrypt` mounted. HTTP-01 validation reaches proxy-manager over host port 80, which the container forwards to the app's internal port 8080.
 
 ### Advanced upstream controls
 
@@ -81,7 +94,7 @@ Proxy Hosts and Locations now support optional advanced upstream overrides in th
 - `write_timeout_ms`
 - `max_request_body_bytes`
 
-If left blank, PPM keeps its current built-in defaults:
+If left blank, proxy-manager keeps its current built-in defaults:
 
 - connection timeout: `500ms`
 - read timeout: `10000ms`
@@ -89,70 +102,63 @@ If left blank, PPM keeps its current built-in defaults:
 
 Location-level values override host-level values. Upgrade/WebSocket requests continue to disable upstream read/write timeouts to avoid idle disconnects.
 
-### Optional: If you run PPM behind another reverse proxy
+### Optional: If you run proxy-manager behind another reverse proxy
 
-If your traffic path is `Client -> Cloudflare/Nginx/ALB -> PPM`, set `PPM_TRUSTED_PROXY_IPS` (or `TRUSTED_PROXY_IPS`) to the IP(s) of the immediate proxy hop. Otherwise, PPM only trusts loopback for forwarded headers and may not use `X-Forwarded-For` / `X-Forwarded-Proto`.
+If your traffic path is `Client -> Cloudflare/Nginx/ALB -> proxy-manager`, set `PROXY_MANAGER_TRUSTED_PROXY_IPS` (or `TRUSTED_PROXY_IPS`) to the IP(s) of the immediate proxy hop. Otherwise, proxy-manager only trusts loopback for forwarded headers and may not use `X-Forwarded-For` / `X-Forwarded-Proto`.
 
 Example:
 
 ```bash
-PPM_TRUSTED_PROXY_IPS=127.0.0.1,10.0.0.10
+PROXY_MANAGER_TRUSTED_PROXY_IPS=127.0.0.1,10.0.0.10
 ```
 
-### 2. Start the Service
+### 3. Start the Service
 
 ```bash
 docker compose up -d
 ```
 
-### 3. Access Dashboard
+### 4. Access Dashboard
 
-Visit **http://localhost:81** (or your server IP) and log in:
+Visit **http://localhost:2030** (or your server IP) and log in with the `PROXY_MANAGER_ADMIN_USERNAME` / `PROXY_MANAGER_ADMIN_PASSWORD` from your `.env`.
 
-*   **Username:** `admin`
-*   **Password:** `changeme`
-
-> ⚠️ **Important:** Please change your password immediately after logging in.
+> ⚠️ **Important:** If you did not set them, the default login is `admin` / `changeme`. Change the password immediately after logging in. The `.env` values only create the first admin account; later password changes are made in the dashboard.
 
 ## 📚 Documentation
 
-We have comprehensive documentation available in our **GitHub Wiki**:
+Full documentation lives in the [`docs/`](docs/README.md) folder:
 
-*   **[Getting Started](https://github.com/DDULDDUCK/pingora-proxy-manager/wiki/Getting-Started)** - Installation and first steps.
-*   **[Configuration Guide](https://github.com/DDULDDUCK/pingora-proxy-manager/wiki/Configuration-Guide)** - Deep dive into Proxy Hosts, SSL, and ACLs.
-*   **[Architecture](https://github.com/DDULDDUCK/pingora-proxy-manager/wiki/Architecture)** - Understand the Control Plane and Data Plane.
-*   **[API Reference](https://github.com/DDULDDUCK/pingora-proxy-manager/wiki/API-Documentation)** - Integrate with our REST API.
-*   **[FAQ & Troubleshooting](https://github.com/DDULDDUCK/pingora-proxy-manager/wiki/FAQ)** - Common solutions.
+*   **[Getting Started](docs/Getting-Started.md)** - Installation and first steps.
+*   **[Configuration Guide](docs/Configuration-Guide.md)** - Deep dive into Proxy Hosts, SSL, and ACLs.
+*   **[Architecture](docs/Architecture.md)** - Understand the Control Plane and Data Plane.
+*   **[API Reference](docs/API-Documentation.md)** - Integrate with our REST API.
+*   **[FAQ & Troubleshooting](docs/FAQ.md)** - Common solutions.
 
 ## 🛠️ Development
 
 Want to contribute or build from source?
 
+### Repository layout
+
+| Path | Contents |
+| :--- | :--- |
+| `src/` | Rust server (API, proxy, TLS, streams) |
+| `web/` | React + Vite dashboard |
+| `docs/` | Documentation |
+
 ### Native Development
-You can run the backend (Rust) and frontend (React/Vite) independently for faster iteration.
+You can run the Rust server and the web UI independently for faster iteration. Requires Rust 1.100+ and Node.js 22+.
 
-1.  **Backend**: `cd backend && cargo run` (Listens on 81 & 8080)
-2.  **Frontend**: `cd frontend && npm run dev` (Proxies API to 81)
+1.  **Server**: `cargo run` from the repository root (listens on 2030, 8080 and 443)
+2.  **Web UI**: `cd web && npm install && npm run dev` (proxies `/api` to port 2030)
 
-See the **[Development Setup](https://github.com/DDULDDUCK/pingora-proxy-manager/wiki/Development-Setup)** guide for details.
-
-## ❤️ Support the Project
-
-**Is Pingora Proxy Manager saving you time?**
-
-This project is built with love, caffeine, and many sleepless nights. If you'd like to support the development, server costs, and new features, consider buying me a coffee! ☕️
-
-<div align="center">
-  <a href="https://www.buymeacoffee.com/dduldduck" target="_blank">
-    <img src="https://cdn.buymeacoffee.com/buttons/v2/default-yellow.png" alt="Buy Me A Coffee" width="180" />
-  </a>
-</div>
+See the **[Development Setup](docs/Development-Setup.md)** guide for details.
 
 ## 🤝 Contributing
 
 Contributions are what make the open-source community such an amazing place to learn, inspire, and create. Any contributions you make are **greatly appreciated**.
 
-Please check our **[Contributing Guide](https://github.com/DDULDDUCK/pingora-proxy-manager/wiki/Contributing-Guide)** for guidelines.
+Please check our **[Contributing Guide](docs/Contributing-Guide.md)** for guidelines.
 
 ## 📄 License
 

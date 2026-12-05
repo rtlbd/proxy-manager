@@ -1,0 +1,31 @@
+# Build output and dependencies
+target/
+web/node_modules/
+web/dist/
+**/node_modules/
+
+# Local runtime data (never bake databases, certificates or logs into an image)
+data/
+certs/
+letsencrypt/
+logs/
+*.db
+*.db-shm
+*.db-wal
+.env
+.env.*
+
+# Repository and editor metadata
+.git/
+.github/
+.vscode/
+.idea/
+*.swp
+.DS_Store
+
+# Not needed to build the image
+docs/
+*.md
+docker-compose*.yml
+Dockerfile
+.dockerignore
