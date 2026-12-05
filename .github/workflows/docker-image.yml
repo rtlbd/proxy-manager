@@ -21,6 +21,12 @@ permissions:
   contents: read
   packages: write
 
+# A newer push to main cancels the build still running for an older one.
+# Release builds (tags, or the tag passed by release-please) are never cancelled.
+concurrency:
+  group: docker-${{ inputs.tag || github.ref }}
+  cancel-in-progress: ${{ github.ref == 'refs/heads/main' && !inputs.tag }}
+
 jobs:
   docker:
     runs-on: ubuntu-latest
