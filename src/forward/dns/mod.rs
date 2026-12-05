@@ -72,12 +72,15 @@ impl DnsSpec {
     }
 
     /// Sends a query to the upstreams in turn until one answers, within the
-    /// overall time limit.
+    /// overall time limit. An upstream that answers SERVFAIL or REFUSED is
+    /// passed over for the next one; if none answers better, the first such
+    /// answer is returned.
     async fn ask_upstreams(&self, query: &[u8], for_udp_client: bool) -> io::Result<Vec<u8>> {
         let order = self.upstreams.order();
         let budget = Duration::from_secs(limits::QUERY_TIMEOUT_SECS);
         let started = Instant::now();
         let mut last_error = io::Error::other("no upstream configured");
+        let mut fallback = None;
         for (i, (upstream, member)) in order.iter().enumerate() {
             let remaining = budget.saturating_sub(started.elapsed());
             if remaining.is_zero() {
@@ -91,10 +94,22 @@ impl DnsSpec {
             };
             let sent = Instant::now();
             match upstream.query_within(query, for_udp_client, limit).await {
-                Ok(answer) => {
-                    member.success(sent.elapsed(), Source::Traffic);
-                    return Ok(answer);
-                }
+                Ok(answer) => match wire::rcode(&answer) {
+                    // This upstream will not answer us: a failure.
+                    Some(wire::RCODE_REFUSED) => {
+                        member.failure("refused a query", Source::Traffic);
+                        fallback.get_or_insert(answer);
+                    }
+                    // The upstream may be broken, or the domain may be: try
+                    // the others, but leave the upstream's health to the checks.
+                    Some(wire::RCODE_SERVFAIL) => {
+                        fallback.get_or_insert(answer);
+                    }
+                    _ => {
+                        member.success(sent.elapsed(), Source::Traffic);
+                        return Ok(answer);
+                    }
+                },
                 Err(e) => {
                     // A slow answer can be the upstream resolving a broken
                     // domain, not the upstream failing: only health checks
@@ -106,7 +121,7 @@ impl DnsSpec {
                 }
             }
         }
-        Err(last_error)
+        fallback.ok_or(last_error)
     }
 
     /// Forwards one query and returns the answer to send back to the client.

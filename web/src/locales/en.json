@@ -405,7 +405,9 @@
     "dnsForwardSaved": "DNS forward saved",
     "dnsForwardSaveFailed": "Failed to save DNS forward",
     "dnsForwardDeleted": "DNS forward deleted",
-    "dnsForwardDeleteFailed": "Failed to delete DNS forward"
+    "dnsForwardDeleteFailed": "Failed to delete DNS forward",
+    "checked": "Health checked",
+    "checkFailed": "Health check failed"
   },
   "forward": {
     "redirect": "Redirect",
@@ -466,7 +468,7 @@
     "target": "Destination",
     "forwardHost": "Destination host or IP",
     "forwardPort": "Destination port",
-    "defaultTargetHint": "Used when no SNI route matches. Optional when you add SNI routes: leave it empty to close other connections.",
+    "defaultTargetHint": "Used when no SNI route matches. Add several to balance connections and keep working when one is down. Optional when you add SNI routes: leave it empty to close other connections.",
     "sniRoutes": "SNI routes",
     "addRoute": "Add route",
     "sniHint": "TLS traffic is sent by the server name the client asks for, without decrypting it. Use example.com or *.example.com (any subdomain).",
@@ -474,9 +476,22 @@
     "removeRoute": "Remove route",
     "invalidListenPort": "Listen port must be 1-65535",
     "invalidForwardPort": "Destination port must be 1-65535",
-    "invalidRoute": "Every SNI route needs a server name, a host and a port",
+    "invalidRoute": "Every SNI route needs a server name and at least one destination with a host and port",
     "needTarget": "Add a default destination or at least one SNI route",
-    "needHost": "Enter a destination host and port"
+    "needHost": "Enter a destination host and port",
+    "defaultTargets": "Default destinations",
+    "udpHint": "A UDP stream has one destination. It shows as up once the destination replies.",
+    "addTarget": "Add destination",
+    "removeTarget": "Remove destination",
+    "invalidTarget": "Every destination needs a host and a port (1-65535)",
+    "checkHint": "Opens and closes a TCP connection to every destination. Turn it off for servers that log or block bare connections (MySQL blocks a host after about 100 by default; SSH logs each one): their health then comes from real traffic.",
+    "stats": {
+      "connections": "{{active}} open · {{total}} connections",
+      "sessions": "{{active}} sessions · {{total}} total",
+      "failed": "{{n}} failed",
+      "lastConnection": "Last connection {{when}}",
+      "lastReply": "Last reply {{when}}"
+    }
   },
   "dnsForward": {
     "title": "DNS forwarding",
@@ -485,7 +500,7 @@
     "edit": "Edit DNS Forward",
     "deleteConfirm": "Stop the DNS forward on port {{port}}?",
     "listen": "Listen",
-    "upstream": "Upstream",
+    "upstream": "Upstreams",
     "empty": "No DNS forwards yet",
     "dialogDescription": "Clients send ordinary DNS to this port; the queries go on to the upstream. On port 53, stop any local resolver (such as systemd-resolved) first.",
     "listenOn": "Listen on",
@@ -504,7 +519,14 @@
     "tlsName": "TLS name",
     "tlsNameHint": "The name on the server's certificate. Leave empty to use the server name; needed when the server is an IP (1.1.1.1 → cloudflare-dns.com).",
     "needUrl": "Enter the https:// URL of the DoH server",
-    "needServer": "Enter the upstream server"
+    "needServer": "Enter the upstream server",
+    "upstreams": "Upstreams",
+    "upstreamNo": "Upstream {{n}}",
+    "addUpstream": "Add upstream",
+    "removeUpstream": "Remove upstream",
+    "upstreamsHint": "Each query goes to the best healthy upstream; if it fails, the next one is asked right away.",
+    "checkName": "Health check name",
+    "checkNameHint": "Every upstream is asked for this name; it must answer (NOERROR or NXDOMAIN) in time. A name that is not cached tests the upstream for real."
   },
   "system": {
     "cpu": "CPU",
@@ -576,5 +598,55 @@
     "updated": "Updated",
     "loadError": "Could not load system information.",
     "waiting": "Collecting system information…"
+  },
+  "health": {
+    "state": {
+      "unknown": "Not checked yet",
+      "up": "Up",
+      "down": "Down"
+    },
+    "notRunning": "Not running",
+    "never": "never",
+    "agoSeconds": "{{n}}s ago",
+    "agoMinutes": "{{n}}m ago",
+    "agoHours": "{{n}}h ago",
+    "agoDays": "{{n}}d ago",
+    "since": "Since {{when}}",
+    "lastCheck": "Last check {{when}}",
+    "lastOk": "Last success {{when}}",
+    "requests": "{{n}} client requests, {{failed}} failed here",
+    "lastError": "Last error: {{error}}",
+    "balance": "Load balancing",
+    "balances": {
+      "fastest": "Fastest",
+      "round_robin": "Round robin",
+      "failover": "Failover"
+    },
+    "balanceHints": {
+      "fastest": "The healthy one with the lowest response time gets the traffic.",
+      "round_robin": "Healthy ones take turns.",
+      "failover": "The first healthy one in the list gets the traffic; the others are backups."
+    },
+    "checkEvery": "Health check",
+    "checksOff": "Off",
+    "everySeconds": "every {{n}}s",
+    "everyMinutes": "every {{n}} min",
+    "checks": "checked {{every}}",
+    "noChecks": "no health checks",
+    "checkNow": "Check now"
+  },
+  "telegram": {
+    "title": "Telegram alerts",
+    "description": "Get a message when a port or DNS forward destination goes down or comes back, or a forward cannot start.",
+    "enabled": "Send alerts",
+    "token": "Bot token",
+    "tokenSaved": "Saved ({{hint}}) — type to replace",
+    "chatId": "Chat ID",
+    "help": "1. In Telegram, open @BotFather, send /newbot and copy the token.\n2. Send any message to your bot (or add it to a group or channel).\n3. Chat ID: your user ID (from @userinfobot), a group ID like -1001234567890, or @channelname.\nAlerts close together are sent as one message.",
+    "sendTest": "Send test",
+    "saved": "Telegram settings saved",
+    "saveFailed": "Failed to save Telegram settings",
+    "testSent": "Test message sent: check Telegram",
+    "testFailed": "Test message not sent"
   }
 }

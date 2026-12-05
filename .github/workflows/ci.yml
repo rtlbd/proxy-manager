@@ -216,6 +216,18 @@ jobs:
           resolves @127.0.0.1 -p 5353
           resolves @127.0.0.1 -p 5353 +tcp
           resolves @127.0.0.1 -p 5354
+          # Several destinations: the first refuses, so connections fail over to the second
+          api -d '{"listen_port":15001,"protocol":"tcp","targets":[{"host":"127.0.0.1","port":1},{"host":"127.0.0.1","port":2030}],"balance":"failover","health_check_secs":30}' \
+            http://127.0.0.1:2030/api/streams
+          curl -fsS http://127.0.0.1:15001/ | grep -q '<div id="root">'
+          api -X POST http://127.0.0.1:2030/api/streams/15001/tcp/check \
+            | jq -e '.targets[0].health.last_error != null and .targets[1].health.state == "up" and .stats.total >= 1'
+          # Several DNS upstreams: a dead one first, then DoT; health checks ask a real query
+          api -d '{"listen_port":5355,"listen_protocol":"both","balance":"failover","upstreams":[{"upstream_type":"udp","upstream":"127.0.0.1","upstream_port":1},{"upstream_type":"dot","upstream":"1.1.1.1","tls_name":"cloudflare-dns.com"}]}' \
+            http://127.0.0.1:2030/api/dns-forwards
+          resolves @127.0.0.1 -p 5355
+          api -X POST http://127.0.0.1:2030/api/dns-forwards/5355/check \
+            | jq -e '.upstreams[0].health.last_error != null and .upstreams[1].health.state == "up" and .health_check_secs == 10'
           # System page data
           api http://127.0.0.1:2030/api/system | jq -e '.os.kernel != "" and .cpu.logical_cores > 0 and .memory.total > 0'
 

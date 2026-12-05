@@ -8,7 +8,7 @@ pub const CLASSIC_UDP_LIMIT: usize = 512;
 const TYPE_OPT: u16 = 41;
 const FLAG_QR: u8 = 0x80;
 const FLAG_TC: u8 = 0x02;
-const RCODE_SERVFAIL: u8 = 2;
+pub const RCODE_SERVFAIL: u8 = 2;
 
 fn u16_at(msg: &[u8], pos: usize) -> Option<u16> {
     Some(u16::from_be_bytes([*msg.get(pos)?, *msg.get(pos + 1)?]))
@@ -49,6 +49,7 @@ pub fn rcode(msg: &[u8]) -> Option<u8> {
 
 pub const RCODE_NOERROR: u8 = 0;
 pub const RCODE_NXDOMAIN: u8 = 3;
+pub const RCODE_REFUSED: u8 = 5;
 
 pub fn rcode_name(code: u8) -> String {
     match code {

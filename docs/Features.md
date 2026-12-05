@@ -38,6 +38,8 @@ The **Forward** menu sends sites, ports and DNS somewhere else. It has three pag
 Forward raw TCP and UDP traffic.
 - **TCP and UDP**: databases (MySQL, Postgres), SSH, game servers, and anything else that is not HTTP. TCP and UDP can share a port number.
 - **SNI routing**: on one TCP port, send TLS connections to different servers by the server name the client asks for (`*.bka.sh` to one address, `dns.example.com` to another), without decrypting anything. Connections that match no route go to the default destination, or are closed when there is none.
+- **Several destinations** (TCP): give the default and each SNI route up to 16 destinations, shared **fastest**, **round robin** or by **failover**. When one does not accept a connection, the next one is tried at once.
+- **Health and traffic**: every destination shows up or down with its connect time and last error, checked by real connections and, if you want, by a TCP health check every 10 s to 5 min. Each stream shows its open and total connections, failures and bytes in each direction. A UDP stream shows when its destination last replied.
 - **Safe changes**: the port is opened before the change is saved; if it is busy you get the reason and the old forward keeps running. Each forward shows whether it is running.
 - **Access lists**: limit a forward to some IP addresses.
 
@@ -47,8 +49,13 @@ Forward raw TCP and UDP traffic.
 Answer DNS queries on this server by asking another resolver.
 - Listen on UDP, TCP or both (for example on port 53).
 - Upstream over plain **UDP**, **TCP**, **DNS over TLS (DoT)** or **DNS over HTTPS (DoH)**, with presets for Cloudflare, Google and Quad9.
+- **Up to 8 upstreams**, mixed freely, shared **fastest** (default), **round robin** or by **failover**. A failed query is asked again of the next upstream at once.
+- **Health checks with a real query**: every upstream is asked for a name (default `example.com`) every 10 seconds; each one shows up or down, its answer time and its last error.
 - Certificates are verified; connections to the upstream are reused.
-- Clients get `SERVFAIL` when the upstream fails, and big answers are truncated so clients retry over TCP.
+- Clients get `SERVFAIL` when no upstream answers, and big answers are truncated so clients retry over TCP.
+
+### Telegram alerts
+Admins can connect a Telegram bot in **Settings**. When a destination or upstream goes down or comes back, or a forward cannot start, a message arrives in the chat (alerts close together come as one message).
 
 <img width="1300" alt="DNS forwarding" src="images/dns-forward.png" />
 

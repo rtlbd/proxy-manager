@@ -6,43 +6,121 @@ import type { Host } from "@/hooks/useHosts";
 
 export type ListenerState = "running" | "error" | "stopped";
 
+export type HealthState = "unknown" | "up" | "down";
+
+/** A destination's health while its forward runs. Times are Unix seconds. */
+export interface Health {
+  state: HealthState;
+  /** Average response (DNS) or connect (TCP) time. */
+  latency_ms: number | null;
+  last_check: number | null;
+  last_ok: number | null;
+  last_error: string | null;
+  /** When it last went up or down. */
+  since: number | null;
+  /** Client queries or connections, and how many failed here. */
+  requests: number;
+  failures: number;
+}
+
+export type Balance = "fastest" | "round_robin" | "failover";
+
+export interface TargetAddr {
+  host: string;
+  port: number;
+}
+
+export interface Target extends TargetAddr {
+  health: Health | null;
+}
+
 export interface SniRoute {
   pattern: string;
+  /** The first destination. */
   forward_host: string;
   forward_port: number;
+  targets: Target[];
+}
+
+export interface StreamStats {
+  active: number;
+  total: number;
+  failed: number;
+  bytes_in: number;
+  bytes_out: number;
+  last_at: number | null;
+  /** UDP: the newest datagram from the destination. */
+  last_reply: number | null;
 }
 
 export interface Stream {
   id: number;
   listen_port: number;
   protocol: "tcp" | "udp";
-  /** Default target; empty when the stream only forwards by SNI. */
+  /** The first default destination; empty when the stream only forwards by SNI. */
   forward_host: string | null;
   forward_port: number | null;
+  targets: Target[];
   access_list_id: number | null;
   sni_routes: SniRoute[];
+  balance: Balance;
+  /** 0: no health checks. */
+  health_check_secs: number;
   status: ListenerState;
   error: string | null;
+  stats: StreamStats | null;
 }
 
-export type StreamInput = Omit<Stream, "id" | "status" | "error">;
+export interface StreamInput {
+  listen_port: number;
+  protocol: Stream["protocol"];
+  targets: TargetAddr[];
+  sni_routes: { pattern: string; targets: TargetAddr[] }[];
+  balance: Balance;
+  health_check_secs: number;
+  access_list_id: number | null;
+}
 
 export type DnsUpstreamType = "udp" | "tcp" | "dot" | "doh";
 
-export interface DnsForward {
-  id: number;
-  listen_port: number;
-  listen_protocol: "udp" | "tcp" | "both";
+export interface DnsUpstreamInput {
   upstream_type: DnsUpstreamType;
   /** Host or IP, or the https:// URL for DoH */
   upstream: string;
   upstream_port: number | null;
   tls_name: string | null;
+}
+
+export interface DnsUpstream extends DnsUpstreamInput {
+  label: string;
+  health: Health | null;
+}
+
+export interface DnsForward {
+  id: number;
+  listen_port: number;
+  listen_protocol: "udp" | "tcp" | "both";
+  upstreams: DnsUpstream[];
+  balance: Balance;
+  health_check_name: string;
+  /** 0: no health checks. */
+  health_check_secs: number;
   access_list_id: number | null;
   listeners: { protocol: "udp" | "tcp"; status: ListenerState; error: string | null }[];
 }
 
-export type DnsForwardInput = Omit<DnsForward, "id" | "listeners">;
+export interface DnsForwardInput {
+  listen_port: number;
+  listen_protocol: DnsForward["listen_protocol"];
+  upstreams: DnsUpstreamInput[];
+  balance: Balance;
+  health_check_name: string;
+  health_check_secs: number;
+  access_list_id: number | null;
+}
+
+/** Health and traffic change all the time: refresh lists every few seconds. */
+const LIVE_REFRESH_MS = 5000;
 
 /** "Failed to add stream: Port 53/tcp could not be opened: ..." */
 function failed(key: string, error: unknown) {
@@ -56,6 +134,21 @@ export function useStreams() {
   return useQuery<Stream[]>({
     queryKey: ["streams"],
     queryFn: () => api.request("/streams"),
+    refetchInterval: LIVE_REFRESH_MS,
+  });
+}
+
+/** Checks every destination of a TCP stream now. */
+export function useCheckStream() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: ({ port, protocol }: { port: number; protocol: Stream["protocol"] }): Promise<Stream> =>
+      api.request(`/streams/${port}/${protocol}/check`, { method: "POST" }),
+    onSuccess: (checked) => {
+      queryClient.setQueryData<Stream[]>(["streams"], list => list?.map(s => (s.id === checked.id ? checked : s)));
+      toast.success(i18n.t("messages.checked"));
+    },
+    onError: (error) => failed("messages.checkFailed", error),
   });
 }
 
@@ -91,6 +184,21 @@ export function useDnsForwards() {
   return useQuery<DnsForward[]>({
     queryKey: ["dnsForwards"],
     queryFn: () => api.request("/dns-forwards"),
+    refetchInterval: LIVE_REFRESH_MS,
+  });
+}
+
+/** Checks every upstream of a DNS forward now. */
+export function useCheckDnsForward() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (port: number): Promise<DnsForward> =>
+      api.request(`/dns-forwards/${port}/check`, { method: "POST" }),
+    onSuccess: (checked) => {
+      queryClient.setQueryData<DnsForward[]>(["dnsForwards"], list => list?.map(f => (f.id === checked.id ? checked : f)));
+      toast.success(i18n.t("messages.checked"));
+    },
+    onError: (error) => failed("messages.checkFailed", error),
   });
 }
 

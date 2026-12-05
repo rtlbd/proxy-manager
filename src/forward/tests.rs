@@ -389,9 +389,14 @@ async fn start_dns(upstream: Upstream, guard: Guard, acl: Option<i64>) -> u16 {
 }
 
 async fn serve_dns(spec: Arc<DnsSpec>, guard: Guard) -> u16 {
-    let tcp = TcpListener::bind("127.0.0.1:0").await.unwrap();
-    let port = tcp.local_addr().unwrap().port();
-    let udp = UdpSocket::bind(("127.0.0.1", port)).await.unwrap();
+    // A free TCP port whose UDP twin is free too (another test may hold it).
+    let (tcp, udp, port) = loop {
+        let tcp = TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let port = tcp.local_addr().unwrap().port();
+        if let Ok(udp) = UdpSocket::bind(("127.0.0.1", port)).await {
+            break (tcp, udp, port);
+        }
+    };
     tokio::spawn(dns::serve_tcp(tcp, spec.clone(), guard.clone()));
     tokio::spawn(dns::serve_udp(udp, spec, guard));
     port
@@ -1101,11 +1106,53 @@ async fn dns_health_checks_need_a_real_answer() {
     assert!(got[0].starts_with("🔴 DNS forward :test: up2 is down: answered REFUSED"));
     assert!(got[1].starts_with("🔴 DNS forward :test: up3 is down: answered SERVFAIL"));
 
-    // An upstream's SERVFAIL answer goes to the client as it is.
+    // An upstream's SERVFAIL answer goes to the client when no other
+    // upstream answers better.
     let spec = dns_spec(vec![udp_up(servfail)], Balance::Fastest, None);
     let port = serve_dns(spec, guard()).await;
     let a = ask_udp(port, &q(8)).await.unwrap();
     assert_eq!(a[3] & 0x0F, 2);
+}
+
+#[tokio::test]
+async fn dns_forward_passes_over_servfail_and_refused() {
+    let (refused, _) = dns_server(5, Duration::ZERO).await;
+    let (servfail, _) = dns_server(2, Duration::ZERO).await;
+    let (ok, ok_count) = dns_server(0, Duration::ZERO).await;
+    let spec = dns_spec(
+        vec![udp_up(refused), udp_up(servfail), udp_up(ok)],
+        Balance::Failover,
+        None,
+    );
+    let port = serve_dns(spec.clone(), guard()).await;
+    for id in 1..=3 {
+        let a = ask_udp(port, &q(id)).await.unwrap();
+        assert_eq!((a[3] & 0x0F, answers(&a)), (0, 1));
+    }
+    assert_eq!(ok_count.load(Ordering::SeqCst), 3);
+    let health: Vec<_> = spec
+        .upstreams
+        .items
+        .iter()
+        .map(|(_, m)| m.health())
+        .collect();
+    // REFUSED counts against the upstream; SERVFAIL is left to the checks.
+    assert_eq!(health[0].state, health::State::Down);
+    assert_eq!(health[0].last_error.as_deref(), Some("refused a query"));
+    assert_eq!(
+        (health[1].state, health[1].failures),
+        (health::State::Unknown, 0)
+    );
+    assert_eq!(health[2].requests, 3);
+
+    // Nothing better: the first such answer goes back.
+    let spec = dns_spec(
+        vec![udp_up(servfail), udp_up(refused)],
+        Balance::Failover,
+        None,
+    );
+    let port = serve_dns(spec, guard()).await;
+    assert_eq!(ask_udp(port, &q(9)).await.unwrap()[3] & 0x0F, 2);
 }
 
 #[tokio::test]

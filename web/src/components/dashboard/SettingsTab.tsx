@@ -7,6 +7,7 @@ import { Textarea } from "@/components/ui/textarea";
 import { toast } from "sonner";
 import { RefreshCw, Save } from "lucide-react";
 import { api } from "@/lib/api";
+import { TelegramCard } from "./TelegramCard";
 
 const ERROR_PAGE_PATH = "/settings/error-page";
 
@@ -23,6 +24,7 @@ export function SettingsTab() {
 
   return (
     <div className="grid gap-6">
+      <TelegramCard />
       <Card>
         <CardHeader>
           <CardTitle>{t('settings.title')}</CardTitle>
