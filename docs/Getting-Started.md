@@ -43,11 +43,16 @@ services:
       - "80:8080"   # HTTP Proxy
       - "443:443"   # HTTPS Proxy
       - "2030:2030" # Dashboard/API
+      - "53:53/tcp" # DNS forward (Forward -> DNS)
+      - "53:53/udp"
+      - "853:853/tcp" # DNS over TLS port forward (Forward -> Port)
     volumes:
       - ./data:/app/data
       - ./letsencrypt:/etc/letsencrypt
       - ./logs:/app/logs
 ```
+
+Port 53 must be free on the host: on Ubuntu and many other distributions, `systemd-resolved` listens on it. Set `DNSStubListener=no` in `/etc/systemd/resolved.conf` and run `systemctl restart systemd-resolved`, or leave out the `53` lines if you do not forward DNS.
 
 Run the container:
 ```bash

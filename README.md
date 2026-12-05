@@ -83,7 +83,7 @@ services:
       - ./logs:/app/logs        # Access Logs
 ```
 
-> **Note**: We recommend `network_mode: host` for best performance and simplified port management. If you prefer bridge mode, ensure you map ports `80:8080`, `443:443`, and `2030:2030`.
+> **Note**: We recommend `network_mode: host` for best performance and simplified port management. If you prefer bridge mode, map ports `80:8080`, `443:443` and `2030:2030`, plus every forward port: the repository's [`docker-compose.yml`](docker-compose.yml) does this, including `53` (TCP and UDP) for a DNS forward and `853` for DNS over TLS.
 >
 > For Let's Encrypt, keep both `./data:/app/data` and `./letsencrypt:/etc/letsencrypt` mounted. HTTP-01 validation reaches proxy-manager over host port 80, which the container forwards to the app's internal port 8080.
 
