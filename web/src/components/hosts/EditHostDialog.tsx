@@ -239,7 +239,7 @@ export function EditHostDialog({ host, open, onOpenChange }: EditHostDialogProps
                     <Label htmlFor="edit_ssl_forced" className="cursor-pointer text-sm font-medium leading-none">
                       {t('hosts.forceSsl')}
                     </Label>
-                    <Badge variant="outline" className="text-[10px] bg-yellow-50 text-yellow-700 border-yellow-200">HTTPS Only</Badge>
+                    <Badge variant="outline" className="text-[10px] bg-yellow-50 text-yellow-700 border-yellow-200">{t('hosts.httpsOnly')}</Badge>
                   </div>
                 </div>
               </Section>
@@ -416,8 +416,8 @@ export function EditHostDialog({ host, open, onOpenChange }: EditHostDialogProps
                       <Select value={editFormHost.redirect_status?.toString()} onValueChange={v => setEditFormHost({...editFormHost, redirect_status: parseInt(v)})}>
                         <SelectTrigger><SelectValue /></SelectTrigger>
                         <SelectContent>
-                          <SelectItem value="301">301 (Permanent)</SelectItem>
-                          <SelectItem value="302">302 (Temporary)</SelectItem>
+                          <SelectItem value="301">301 ({t('common.permanent')})</SelectItem>
+                          <SelectItem value="302">302 ({t('common.temporary')})</SelectItem>
                         </SelectContent>
                       </Select>
                     </div>

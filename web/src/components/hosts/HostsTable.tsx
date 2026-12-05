@@ -17,7 +17,8 @@ interface HostsTableProps {
 }
 
 export function HostsTable({ hosts, certs, canManageHosts, onEdit, onIssueCert, onDelete }: HostsTableProps) {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
+  const formatDate = (ts: number) => new Date(ts * 1000).toLocaleDateString(i18n.resolvedLanguage);
   const [now] = useState(() => Math.floor(Date.now() / 1000));
 
   return (
@@ -34,19 +35,19 @@ export function HostsTable({ hosts, certs, canManageHosts, onEdit, onIssueCert, 
         {hosts.map(host => {
           const cert = certs.find(c => c.domain === host.domain);
           let sslColor = "text-slate-400"; // Default: No cert
-          let sslTitle = "No SSL Certificate";
+          let sslTitle = t('hosts.noSslCert');
 
           if (cert) {
             const daysLeft = Math.floor((cert.expires_at - now) / 86400);
             if (daysLeft < 0) {
               sslColor = "text-red-500";
-              sslTitle = `Expired (${new Date(cert.expires_at * 1000).toLocaleDateString()})`;
+              sslTitle = t('hosts.certExpired', { date: formatDate(cert.expires_at) });
             } else if (daysLeft < 30) {
               sslColor = "text-yellow-500";
-              sslTitle = `Expires soon (${daysLeft} days)`;
+              sslTitle = t('hosts.certExpiresSoon', { count: daysLeft });
             } else {
               sslColor = "text-green-500";
-              sslTitle = `Valid until ${new Date(cert.expires_at * 1000).toLocaleDateString()}`;
+              sslTitle = t('hosts.certValidUntil', { date: formatDate(cert.expires_at) });
             }
           }
 
@@ -89,7 +90,7 @@ export function HostsTable({ hosts, certs, canManageHosts, onEdit, onIssueCert, 
                     ))}
                   </div>
                 ) : (
-                  <span className="text-muted-foreground text-xs">Default only</span>
+                  <span className="text-muted-foreground text-xs">{t('hosts.defaultOnly')}</span>
                 )}
               </TableCell>
               <TableCell className="text-right">

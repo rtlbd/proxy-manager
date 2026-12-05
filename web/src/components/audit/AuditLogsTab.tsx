@@ -51,31 +51,6 @@ const actionColors: Record<string, string> = {
   remove_ip: "bg-red-500/10 text-red-700 dark:text-red-400 border-red-500/20 hover:bg-red-500/20",
 };
 
-const actionLabels: Record<string, string> = {
-  login: "Login",
-  create: "Create",
-  update: "Update",
-  delete: "Delete",
-  change_password: "Change Password",
-  request: "Request",
-  upload: "Upload",
-  add_client: "Add Client",
-  remove_client: "Remove Client",
-  add_ip: "Add IP",
-  remove_ip: "Remove IP",
-};
-
-const resourceTypeLabels: Record<string, string> = {
-  session: "Session",
-  user: "User",
-  host: "Host",
-  stream: "Stream",
-  access_list: "Access List",
-  certificate: "Certificate",
-  location: "Location",
-  settings: "Settings",
-};
-
 function formatTimestamp(timestamp: number): string {
   return new Date(timestamp * 1000).toLocaleString(undefined, {
     year: "numeric",
@@ -147,7 +122,7 @@ export function AuditLogsTab() {
               id="username-filter"
               value={usernameFilter}
               onChange={(e) => setUsernameFilter(e.target.value)}
-              placeholder="Filter by username"
+              placeholder={t('audit.filterByUsername')}
             />
           </div>
           <div className="flex-1 space-y-1">
@@ -158,12 +133,12 @@ export function AuditLogsTab() {
               </SelectTrigger>
               <SelectContent>
                 <SelectItem value="all">{t('audit.allResources')}</SelectItem>
-                <SelectItem value="session">Session</SelectItem>
-                <SelectItem value="user">User</SelectItem>
-                <SelectItem value="host">Host</SelectItem>
-                <SelectItem value="stream">Stream</SelectItem>
-                <SelectItem value="access_list">Access List</SelectItem>
-                <SelectItem value="cert">Certificate</SelectItem>
+                <SelectItem value="session">{t('audit.resources.session')}</SelectItem>
+                <SelectItem value="user">{t('audit.resources.user')}</SelectItem>
+                <SelectItem value="host">{t('audit.resources.host')}</SelectItem>
+                <SelectItem value="stream">{t('audit.resources.stream')}</SelectItem>
+                <SelectItem value="access_list">{t('audit.resources.access_list')}</SelectItem>
+                <SelectItem value="cert">{t('audit.resources.certificate')}</SelectItem>
               </SelectContent>
             </Select>
           </div>
@@ -209,13 +184,13 @@ export function AuditLogsTab() {
                     <TableCell className="font-medium">{log.username}</TableCell>
                     <TableCell>
                       <Badge variant="outline" className={actionColors[log.action] || ""}>
-                        {actionLabels[log.action] || log.action}
+                        {t(`audit.actions.${log.action}`, { defaultValue: log.action })}
                       </Badge>
                     </TableCell>
                     <TableCell>
                       <div className="flex flex-col">
                         <span className="text-sm">
-                          {resourceTypeLabels[log.resource_type] || log.resource_type}
+                          {t(`audit.resources.${log.resource_type}`, { defaultValue: log.resource_type })}
                         </span>
                         {log.resource_id && (
                           <span className="text-xs text-muted-foreground">
@@ -237,7 +212,7 @@ export function AuditLogsTab() {
                 {(!logs || logs.length === 0) && (
                   <TableRow>
                     <TableCell colSpan={5} className="text-center text-muted-foreground py-8">
-                      No audit logs found
+                      {t('audit.noLogs')}
                     </TableCell>
                   </TableRow>
                 )}
@@ -249,14 +224,14 @@ export function AuditLogsTab() {
         {logs && logs.length > 0 && (
           <div className="flex items-center justify-between pt-4">
             <p className="text-sm text-muted-foreground">
-              Showing {logs.length} entries
+              {t('audit.showing', { count: logs.length })}
             </p>
             <Button
               variant="outline"
               size="sm"
               onClick={() => setQuery((q) => ({ ...q, limit: (q.limit || 100) + 100 }))}
             >
-              Load More
+              {t('audit.loadMore')}
             </Button>
           </div>
         )}
@@ -267,7 +242,7 @@ export function AuditLogsTab() {
             <DialogHeader>
               <DialogTitle className="flex items-center gap-2">
                 <FileText className="h-5 w-5" />
-                Audit Log Details
+                {t('audit.detailsTitle')}
               </DialogTitle>
               <DialogDescription>
                 {selectedLog && formatTimestamp(selectedLog.timestamp)}
@@ -278,25 +253,25 @@ export function AuditLogsTab() {
               <div className="space-y-4">
                 <div className="grid grid-cols-2 gap-4">
                   <div className="space-y-1">
-                    <Label className="text-muted-foreground">User</Label>
+                    <Label className="text-muted-foreground">{t('audit.user')}</Label>
                     <p className="font-medium">{selectedLog.username}</p>
                   </div>
                   <div className="space-y-1">
-                    <Label className="text-muted-foreground">Action</Label>
+                    <Label className="text-muted-foreground">{t('audit.action')}</Label>
                     <div>
                       <Badge variant="outline" className={actionColors[selectedLog.action] || ""}>
-                        {actionLabels[selectedLog.action] || selectedLog.action}
+                        {t(`audit.actions.${selectedLog.action}`, { defaultValue: selectedLog.action })}
                       </Badge>
                     </div>
                   </div>
                   <div className="space-y-1">
-                    <Label className="text-muted-foreground">Resource Type</Label>
+                    <Label className="text-muted-foreground">{t('audit.resourceType')}</Label>
                     <p className="font-medium">
-                      {resourceTypeLabels[selectedLog.resource_type] || selectedLog.resource_type}
+                      {t(`audit.resources.${selectedLog.resource_type}`, { defaultValue: selectedLog.resource_type })}
                     </p>
                   </div>
                   <div className="space-y-1">
-                    <Label className="text-muted-foreground">Resource ID</Label>
+                    <Label className="text-muted-foreground">{t('audit.resourceId')}</Label>
                     <p className="font-medium font-mono">
                       {selectedLog.resource_id || "-"}
                     </p>
@@ -304,23 +279,23 @@ export function AuditLogsTab() {
                 </div>
                 
                 <div className="space-y-1">
-                  <Label className="text-muted-foreground">Details</Label>
+                  <Label className="text-muted-foreground">{t('audit.details')}</Label>
                   <div className="bg-muted p-3 rounded-md">
                     <pre className="text-sm whitespace-pre-wrap break-all font-mono">
-                      {selectedLog.details || "No details available"}
+                      {selectedLog.details || t('audit.noDetails')}
                     </pre>
                   </div>
                 </div>
   
                 {selectedLog.ip_address && (
                   <div className="space-y-1">
-                    <Label className="text-muted-foreground">IP Address</Label>
+                    <Label className="text-muted-foreground">{t('audit.ipAddress')}</Label>
                     <p className="font-mono text-sm">{selectedLog.ip_address}</p>
                   </div>
                 )}
                 
                 <div className="space-y-1">
-                  <Label className="text-muted-foreground">Log ID</Label>
+                  <Label className="text-muted-foreground">{t('audit.logId')}</Label>
                   <p className="font-mono text-sm text-muted-foreground">#{selectedLog.id}</p>
                 </div>
               </div>

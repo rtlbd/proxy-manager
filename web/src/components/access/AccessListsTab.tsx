@@ -123,7 +123,7 @@ export function AccessListsTab() {
                   <DialogContent>
                     <DialogHeader><DialogTitle>{t('access.addList')}</DialogTitle>
                     <DialogDescription>
-                    Create a new access list to restrict access to your hosts.
+                    {t('access.addListDesc')}
                     </DialogDescription>
                     </DialogHeader>
                     <div className="grid gap-4 py-4">

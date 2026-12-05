@@ -1,3 +1,4 @@
+import i18n from "@/i18n";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { api } from "@/lib/api";
 import { toast } from "sonner";
@@ -32,10 +33,10 @@ export function useAddAccessList() {
     mutationFn: (name: string) => 
       api.request("/access-lists", { method: "POST", body: JSON.stringify({ name }) }),
     onSuccess: () => {
-      toast.success("Access List created");
+      toast.success(i18n.t("messages.accessListCreated"));
       queryClient.invalidateQueries({ queryKey: ["accessLists"] });
     },
-    onError: () => toast.error("Failed to create access list"),
+    onError: () => toast.error(i18n.t("messages.accessListCreateFailed")),
   });
 }
 
@@ -45,10 +46,10 @@ export function useDeleteAccessList() {
     mutationFn: (id: number) => 
       api.request(`/access-lists/${id}`, { method: "DELETE" }),
     onSuccess: () => {
-      toast.success("Access List deleted");
+      toast.success(i18n.t("messages.accessListDeleted"));
       queryClient.invalidateQueries({ queryKey: ["accessLists"] });
     },
-    onError: () => toast.error("Failed to delete access list"),
+    onError: () => toast.error(i18n.t("messages.accessListDeleteFailed")),
   });
 }
 
@@ -58,10 +59,10 @@ export function useAddClient() {
     mutationFn: ({ id, client }: { id: number, client: {username: string, password: string} }) => 
       api.request(`/access-lists/${id}/clients`, { method: "POST", body: JSON.stringify(client) }),
     onSuccess: () => {
-      toast.success("Client added");
+      toast.success(i18n.t("messages.clientAdded"));
       queryClient.invalidateQueries({ queryKey: ["accessLists"] });
     },
-    onError: () => toast.error("Failed to add client"),
+    onError: () => toast.error(i18n.t("messages.clientAddFailed")),
   });
 }
 
@@ -71,10 +72,10 @@ export function useRemoveClient() {
     mutationFn: ({ id, username }: { id: number, username: string }) => 
       api.request(`/access-lists/${id}/clients/${username}`, { method: "DELETE" }),
     onSuccess: () => {
-      toast.success("Client removed");
+      toast.success(i18n.t("messages.clientRemoved"));
       queryClient.invalidateQueries({ queryKey: ["accessLists"] });
     },
-    onError: () => toast.error("Failed to remove client"),
+    onError: () => toast.error(i18n.t("messages.clientRemoveFailed")),
   });
 }
 
@@ -84,10 +85,10 @@ export function useAddIp() {
     mutationFn: ({ id, ipRule }: { id: number, ipRule: AccessListIp }) => 
       api.request(`/access-lists/${id}/ips`, { method: "POST", body: JSON.stringify(ipRule) }),
     onSuccess: () => {
-      toast.success("IP rule added");
+      toast.success(i18n.t("messages.ipRuleAdded"));
       queryClient.invalidateQueries({ queryKey: ["accessLists"] });
     },
-    onError: () => toast.error("Failed to add IP rule"),
+    onError: () => toast.error(i18n.t("messages.ipRuleAddFailed")),
   });
 }
 
@@ -97,9 +98,9 @@ export function useRemoveIp() {
     mutationFn: ({ id, ip }: { id: number, ip: string }) => 
       api.request(`/access-lists/${id}/ips/${encodeURIComponent(ip)}`, { method: "DELETE" }),
     onSuccess: () => {
-      toast.success("IP rule removed");
+      toast.success(i18n.t("messages.ipRuleRemoved"));
       queryClient.invalidateQueries({ queryKey: ["accessLists"] });
     },
-    onError: () => toast.error("Failed to remove IP rule"),
+    onError: () => toast.error(i18n.t("messages.ipRuleRemoveFailed")),
   });
 }
