@@ -132,6 +132,8 @@ All settings can be put in a `.env` file in the project root. Copy [`.env.exampl
 | `PROXY_MANAGER_HTTP_PORT` | `80` | Host port for HTTP (Docker Compose port mapping only). |
 | `PROXY_MANAGER_HTTPS_PORT` | `443` | Host port for HTTPS (Docker Compose port mapping only). |
 | `PROXY_MANAGER_DASHBOARD_PORT` | `2030` | Host port for the dashboard/API (Docker Compose port mapping only). |
+| `PROXY_MANAGER_DNS_PORT` | `53` | Host port for DNS over TCP and UDP, mapped to 53 in the container for a DNS forward (Docker Compose port mapping only). |
+| `PROXY_MANAGER_DOT_PORT` | `853` | Host port for DNS over TLS, mapped to 853/tcp in the container for a port forward (Docker Compose port mapping only). |
 
 > **Initial admin only:** `PROXY_MANAGER_ADMIN_USERNAME` / `PROXY_MANAGER_ADMIN_PASSWORD` are used only when the database has no users yet (first start). After that, users and passwords are managed in the dashboard, and changing these values has no effect. The admin account is never recreated automatically, even if it is deleted.
 

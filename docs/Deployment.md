@@ -38,7 +38,7 @@ With `network_mode: host`, ports added under **Forward → Port** and **Forward 
       - "2030:2030"
       - "53:53/udp"   # DNS forward
       - "53:53/tcp"
-      - "853:853"     # SNI port forward
+      - "853:853/tcp" # DNS over TLS (SNI port forward)
 ```
 
 Ports below 1024 need the `NET_BIND_SERVICE` capability, which the root user in the image has. On the host, stop `systemd-resolved`'s stub listener before using port 53.

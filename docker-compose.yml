@@ -1,7 +1,9 @@
 services:
   proxy-manager:
-    build: .
-    image: proxy-manager:latest
+    # Published by GitHub Actions for amd64 and arm64. Pin a version (e.g. :1.5.0)
+    # instead of :latest to upgrade on your own schedule. To build from source,
+    # use docker-compose.dev.yml.
+    image: ghcr.io/rtlbd/proxy-manager:latest
     container_name: proxy-manager
     restart: always
     # Settings (admin login, JWT_SECRET, ...) come from .env; see .env.example.
@@ -12,6 +14,13 @@ services:
       - "${PROXY_MANAGER_HTTP_PORT:-80}:8080"         # HTTP proxy (the app listens on 8080)
       - "${PROXY_MANAGER_HTTPS_PORT:-443}:443"        # HTTPS proxy
       - "${PROXY_MANAGER_DASHBOARD_PORT:-2030}:2030"  # Dashboard/API
+      # For Forward -> DNS / Port: add the forward in the dashboard on these
+      # ports (53 for a DNS forward, 853 for a DoT port forward with SNI routes).
+      # Port 53 must be free on the host: stop systemd-resolved's stub listener
+      # first (DNSStubListener=no in /etc/systemd/resolved.conf).
+      - "${PROXY_MANAGER_DNS_PORT:-53}:53/tcp"        # DNS over TCP
+      - "${PROXY_MANAGER_DNS_PORT:-53}:53/udp"        # DNS over UDP (most clients use UDP)
+      - "${PROXY_MANAGER_DOT_PORT:-853}:853/tcp"      # DNS over TLS (DoT)
     volumes:
       - ./data:/app/data        # Database and certificates
       - ./letsencrypt:/etc/letsencrypt
