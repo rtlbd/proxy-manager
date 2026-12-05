@@ -358,8 +358,37 @@ async fn https_upstream_error_status_fails() {
 
 // ------------------------------------------------------------ DNS listeners
 
+fn dns_spec(upstreams: Vec<Upstream>, balance: Balance, acl: Option<i64>) -> Arc<DnsSpec> {
+    dns_spec_with(upstreams, balance, acl, Notifier::disabled())
+}
+
+fn dns_spec_with(
+    upstreams: Vec<Upstream>,
+    balance: Balance,
+    acl: Option<i64>,
+    notifier: Notifier,
+) -> Arc<DnsSpec> {
+    let items = upstreams
+        .into_iter()
+        .enumerate()
+        .map(|(i, u)| {
+            let member = Member::new("DNS forward :test", format!("up{i}"), notifier.clone());
+            (u, Arc::new(member))
+        })
+        .collect();
+    Arc::new(DnsSpec::new(
+        0,
+        Balancer::new(balance, items),
+        acl,
+        "example.com".into(),
+    ))
+}
+
 async fn start_dns(upstream: Upstream, guard: Guard, acl: Option<i64>) -> u16 {
-    let spec = Arc::new(DnsSpec::new(0, upstream, "test".into(), acl));
+    serve_dns(dns_spec(vec![upstream], Balance::Fastest, acl), guard).await
+}
+
+async fn serve_dns(spec: Arc<DnsSpec>, guard: Guard) -> u16 {
     let tcp = TcpListener::bind("127.0.0.1:0").await.unwrap();
     let port = tcp.local_addr().unwrap().port();
     let udp = UdpSocket::bind(("127.0.0.1", port)).await.unwrap();
@@ -514,6 +543,25 @@ async fn tagged_echo(tag: &'static [u8]) -> SocketAddr {
     addr
 }
 
+fn tcp_config(targets: Vec<Target>, routes: Vec<(&str, Vec<Target>)>) -> StreamConfig {
+    StreamConfig {
+        listen_port: 0,
+        protocol: Proto::Tcp,
+        targets,
+        sni_routes: routes
+            .into_iter()
+            .map(|(p, t)| (p.to_string(), t))
+            .collect(),
+        balance: Balance::Fastest,
+        check_secs: None,
+        access_list_id: None,
+    }
+}
+
+fn spec_of(config: &StreamConfig) -> StreamSpec {
+    build_stream_spec(config, &Notifier::disabled())
+}
+
 fn t(addr: SocketAddr) -> Target {
     Target {
         host: addr.ip().to_string(),
@@ -549,15 +597,10 @@ async fn sni_routing_picks_backend() {
     let a = tagged_echo(b"A").await;
     let b = tagged_echo(b"B").await;
     let d = tagged_echo(b"D").await;
-    let spec = StreamSpec {
-        listen_port: 0,
-        default_target: Some(t(d)),
-        routes: sni::SniRouter::new([
-            ("*.bka.sh".to_string(), t(a)),
-            ("pay.bka.sh".to_string(), t(b)),
-        ]),
-        access_list_id: None,
-    };
+    let spec = spec_of(&tcp_config(
+        vec![t(d)],
+        vec![("*.bka.sh", vec![t(a)]), ("pay.bka.sh", vec![t(b)])],
+    ));
     let port = start_tcp_stream(spec, guard()).await;
     let hello = |name: &str| sni::tests::client_hello(Some(name));
     assert_eq!(tag_of(port, &hello("www.bka.sh")).await.unwrap(), b"A");
@@ -573,12 +616,7 @@ async fn sni_routing_picks_backend() {
 #[tokio::test]
 async fn sni_only_stream_closes_unmatched() {
     let a = tagged_echo(b"A").await;
-    let spec = StreamSpec {
-        listen_port: 0,
-        default_target: None,
-        routes: sni::SniRouter::new([("*.bka.sh".to_string(), t(a))]),
-        access_list_id: None,
-    };
+    let spec = spec_of(&tcp_config(vec![], vec![("*.bka.sh", vec![t(a)])]));
     let port = start_tcp_stream(spec, guard()).await;
     assert_eq!(
         tag_of(port, &sni::tests::client_hello(Some("x.bka.sh")))
@@ -596,11 +634,11 @@ async fn sni_only_stream_closes_unmatched() {
 #[tokio::test]
 async fn plain_tcp_stream_and_access_list() {
     let a = tagged_echo(b"A").await;
-    let spec = || StreamSpec {
-        listen_port: 0,
-        default_target: Some(t(a)),
-        routes: sni::SniRouter::default(),
-        access_list_id: Some(3),
+    let spec = || {
+        spec_of(&StreamConfig {
+            access_list_id: Some(3),
+            ..tcp_config(vec![t(a)], vec![])
+        })
     };
     let open = start_tcp_stream(spec(), guard_with_list(3, &[("127.0.0.1", "allow")])).await;
     assert_eq!(tag_of(open, b"hi").await.unwrap(), b"A");
@@ -621,13 +659,13 @@ async fn udp_stream_forwards_both_ways() {
     });
     let listen = UdpSocket::bind("127.0.0.1:0").await.unwrap();
     let port = listen.local_addr().unwrap().port();
-    let spec = StreamSpec {
-        listen_port: 0,
-        default_target: Some(t(echo_addr)),
-        routes: sni::SniRouter::default(),
-        access_list_id: None,
-    };
-    tokio::spawn(stream::serve_udp(listen, Arc::new(spec), guard()));
+    let spec = Arc::new(spec_of(&StreamConfig {
+        protocol: Proto::Udp,
+        ..tcp_config(vec![t(echo_addr)], vec![])
+    }));
+    let member = spec.members[0].1.clone();
+    assert_eq!(member.health().state, health::State::Unknown);
+    tokio::spawn(stream::serve_udp(listen, spec.clone(), guard()));
 
     for client_no in 0..2 {
         let c = UdpSocket::bind("127.0.0.1:0").await.unwrap();
@@ -639,6 +677,14 @@ async fn udp_stream_forwards_both_ways() {
             assert_eq!(&buf[..n], &msg);
         }
     }
+
+    // A reply marks the destination up; traffic is counted both ways.
+    assert_eq!(member.health().state, health::State::Up);
+    let stats = spec.counters.stats();
+    assert_eq!(stats.total, 2, "two client sessions");
+    assert_eq!(stats.active, 2);
+    assert_eq!((stats.bytes_in, stats.bytes_out), (12, 12));
+    assert!(stats.last_at.is_some() && stats.last_reply.is_some());
 }
 
 // ------------------------------------------------------------ manager
@@ -648,7 +694,12 @@ async fn test_manager() -> ForwardManager {
         .connect("sqlite::memory:")
         .await
         .unwrap();
-    ForwardManager::new(pool, Arc::new(AppState::new()), HashSet::new())
+    ForwardManager::new(
+        pool,
+        Arc::new(AppState::new()),
+        HashSet::new(),
+        Notifier::disabled(),
+    )
 }
 
 fn free_port() -> u16 {
@@ -663,8 +714,10 @@ fn stream_config(port: u16, proto: Proto, target: SocketAddr) -> StreamConfig {
     StreamConfig {
         listen_port: port,
         protocol: proto,
-        default_target: Some(t(target)),
+        targets: vec![t(target)],
         sni_routes: vec![],
+        balance: Balance::Fastest,
+        check_secs: None,
         access_list_id: None,
     }
 }
@@ -718,10 +771,13 @@ async fn manager_dns_both_protocols_and_rollback() {
         listen_port: port,
         listen_udp: true,
         listen_tcp: true,
-        upstream: UpstreamConfig::Udp {
+        upstreams: vec![UpstreamConfig::Udp {
             host: "127.0.0.1".into(),
             port: up.port(),
-        },
+        }],
+        balance: Balance::Fastest,
+        check_name: "example.com".into(),
+        check_secs: None,
         access_list_id: None,
     };
     m.replace_dns(None, Some(&config)).await.unwrap();
@@ -742,4 +798,378 @@ async fn manager_dns_both_protocols_and_rollback() {
         "UDP side released"
     );
     assert!(ask_udp(port, &q(3)).await.is_some(), "old config restored");
+}
+
+// ------------------------------------------------------------ health and balancing
+
+/// A port with nothing listening on it (connections are refused at once).
+fn closed_port() -> u16 {
+    std::net::TcpListener::bind("127.0.0.1:0")
+        .unwrap()
+        .local_addr()
+        .unwrap()
+        .port()
+}
+
+fn closed_target() -> Target {
+    Target {
+        host: "127.0.0.1".into(),
+        port: closed_port(),
+    }
+}
+
+/// Waits until the stream has no open connection left.
+async fn idle(spec: &StreamSpec) {
+    for _ in 0..100 {
+        if spec.counters.stats().active == 0 {
+            return;
+        }
+        tokio::time::sleep(Duration::from_millis(20)).await;
+    }
+    panic!("connections stayed open");
+}
+
+/// Runs a stream and returns its port and its running form.
+async fn run_stream(config: &StreamConfig, notifier: Notifier) -> (u16, Arc<StreamSpec>) {
+    let spec = Arc::new(build_stream_spec(config, &notifier));
+    let l = TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let port = l.local_addr().unwrap().port();
+    tokio::spawn(stream::serve_tcp(l, spec.clone(), guard()));
+    (port, spec)
+}
+
+#[tokio::test]
+async fn tcp_stream_fails_over_and_counts_traffic() {
+    let dead = closed_target();
+    let a = tagged_echo(b"A").await;
+    let config = StreamConfig {
+        balance: Balance::Failover,
+        ..tcp_config(vec![dead.clone(), t(a)], vec![])
+    };
+    let (port, spec) = run_stream(&config, Notifier::disabled()).await;
+    for _ in 0..4 {
+        assert_eq!(tag_of(port, b"hello").await.unwrap(), b"A");
+    }
+    idle(&spec).await;
+
+    // Connections to the dead destination failed (and moved on); after three
+    // failures it is down and tried last.
+    let dead_health = spec.member(&dead).unwrap().health();
+    assert_eq!(dead_health.state, health::State::Down);
+    assert_eq!(dead_health.failures, 3, "skipped once it was down");
+    assert!(dead_health.last_error.is_some());
+    let a_health = spec.member(&t(a)).unwrap().health();
+    assert_eq!(a_health.state, health::State::Up);
+    assert_eq!(a_health.requests, 4);
+    assert!(a_health.latency_ms.is_some());
+
+    let stats = spec.counters.stats();
+    assert_eq!((stats.total, stats.failed, stats.active), (4, 0, 0));
+    assert_eq!(stats.bytes_in, 4 * 5, "\"hello\" four times");
+    assert_eq!(stats.bytes_out, 4 * 6, "tag + echo");
+    assert!(stats.last_at.is_some());
+}
+
+#[tokio::test]
+async fn tcp_stream_with_no_destination_left_counts_a_failure() {
+    let config = tcp_config(vec![closed_target(), closed_target()], vec![]);
+    let (port, spec) = run_stream(&config, Notifier::disabled()).await;
+    assert!(tag_of(port, b"x").await.is_none());
+    idle(&spec).await;
+    let stats = spec.counters.stats();
+    assert_eq!((stats.total, stats.failed), (1, 1));
+}
+
+#[tokio::test]
+async fn tcp_stream_round_robin_spreads_connections() {
+    let a = tagged_echo(b"A").await;
+    let b = tagged_echo(b"B").await;
+    let config = StreamConfig {
+        balance: Balance::RoundRobin,
+        ..tcp_config(vec![t(a), t(b)], vec![])
+    };
+    let (port, _spec) = run_stream(&config, Notifier::disabled()).await;
+    let mut tags = Vec::new();
+    for _ in 0..4 {
+        tags.push(tag_of(port, b"x").await.unwrap());
+    }
+    assert_eq!(
+        tags,
+        vec![b"A".to_vec(), b"B".to_vec(), b"A".to_vec(), b"B".to_vec()]
+    );
+}
+
+#[tokio::test]
+async fn sni_route_with_several_destinations_shares_health() {
+    let dead = closed_target();
+    let a = tagged_echo(b"A").await;
+    let d = tagged_echo(b"D").await;
+    // The dead destination is both a default and a route destination: one health record.
+    let config = StreamConfig {
+        balance: Balance::Failover,
+        ..tcp_config(
+            vec![dead.clone(), t(d)],
+            vec![("*.bka.sh", vec![dead.clone(), t(a)])],
+        )
+    };
+    let (port, spec) = run_stream(&config, Notifier::disabled()).await;
+    assert_eq!(spec.members.len(), 3);
+    let hello = sni::tests::client_hello(Some("pay.bka.sh"));
+    assert_eq!(tag_of(port, &hello).await.unwrap(), b"A");
+    assert_eq!(tag_of(port, b"plain").await.unwrap(), b"D");
+    idle(&spec).await;
+    assert_eq!(spec.member(&dead).unwrap().health().failures, 2);
+}
+
+#[tokio::test]
+async fn tcp_health_checks_mark_down_and_up_with_alerts() {
+    let (notifier, mut alerts) = Notifier::for_tests();
+    let a = tagged_echo(b"A").await;
+    let flaky = closed_target();
+    let config = StreamConfig {
+        check_secs: Some(30),
+        ..tcp_config(vec![t(a), flaky.clone()], vec![])
+    };
+    let spec = Arc::new(build_stream_spec(&config, &notifier));
+
+    spec.check_all().await;
+    let h = spec.member(&t(a)).unwrap().health();
+    assert_eq!(h.state, health::State::Up);
+    assert!(h.last_check.is_some() && h.latency_ms.is_some());
+    assert_eq!(h.requests, 0, "checks are not client traffic");
+
+    for _ in 0..3 {
+        spec.check_all().await;
+    }
+    let h = spec.member(&flaky).unwrap().health();
+    assert_eq!(h.state, health::State::Down);
+    let alert = alerts.try_recv().unwrap();
+    assert!(
+        alert.starts_with(&format!("🔴 Stream :0/tcp: {flaky} is down")),
+        "{alert}"
+    );
+    assert!(alerts.try_recv().is_err(), "one alert per change");
+
+    // The destination comes back: two good checks bring it up.
+    let _listener = TcpListener::bind(flaky.addr()).await.unwrap();
+    spec.check_all().await;
+    assert_eq!(
+        spec.member(&flaky).unwrap().health().state,
+        health::State::Down
+    );
+    spec.check_all().await;
+    assert_eq!(
+        spec.member(&flaky).unwrap().health().state,
+        health::State::Up
+    );
+    let alert = alerts.try_recv().unwrap();
+    assert!(
+        alert.starts_with(&format!("🟢 Stream :0/tcp: {flaky} is up again")),
+        "{alert}"
+    );
+}
+
+/// A UDP DNS server that answers with `rcode` after `delay`, counting queries.
+async fn dns_server(rcode: u8, delay: Duration) -> (SocketAddr, Arc<AtomicUsize>) {
+    let sock = Arc::new(UdpSocket::bind("127.0.0.1:0").await.unwrap());
+    let addr = sock.local_addr().unwrap();
+    let count = Arc::new(AtomicUsize::new(0));
+    let counter = count.clone();
+    tokio::spawn(async move {
+        let mut buf = vec![0u8; 65535];
+        loop {
+            let (n, peer) = sock.recv_from(&mut buf).await.unwrap();
+            counter.fetch_add(1, Ordering::SeqCst);
+            let mut answer = answer_for(&buf[..n], u16::from(rcode == 0));
+            answer[3] = (answer[3] & 0xF0) | rcode;
+            let sock = sock.clone();
+            tokio::spawn(async move {
+                tokio::time::sleep(delay).await;
+                let _ = sock.send_to(&answer, peer).await;
+            });
+        }
+    });
+    (addr, count)
+}
+
+fn udp_up(addr: SocketAddr) -> Upstream {
+    Upstream::udp("127.0.0.1", addr.port())
+}
+
+#[tokio::test]
+async fn dns_forward_fails_over_to_the_next_upstream() {
+    let (good, _) = dns_server(0, Duration::ZERO).await;
+    // TCP to a closed port is refused at once.
+    let dead = Upstream::tcp("127.0.0.1", closed_port());
+    let spec = dns_spec(vec![dead, udp_up(good)], Balance::Failover, None);
+    let port = serve_dns(spec.clone(), guard()).await;
+    for id in 1..=4 {
+        let a = ask_udp(port, &q(id)).await.unwrap();
+        assert_eq!(wire::id(&a), id);
+        assert_eq!(answers(&a), 1);
+    }
+    let dead = spec.upstreams.items[0].1.health();
+    assert_eq!(dead.state, health::State::Down);
+    assert_eq!(dead.failures, 3);
+    let good = spec.upstreams.items[1].1.health();
+    assert_eq!((good.state, good.requests), (health::State::Up, 4));
+}
+
+#[tokio::test]
+async fn dns_forward_moves_on_from_a_silent_upstream_in_time() {
+    let (good, _) = dns_server(0, Duration::ZERO).await;
+    // Answers after 3 s: longer than one attempt may take when others remain.
+    let (slow, _) = dns_server(0, Duration::from_secs(3)).await;
+    let spec = dns_spec(vec![udp_up(slow), udp_up(good)], Balance::Failover, None);
+    let port = serve_dns(spec.clone(), guard()).await;
+    let started = std::time::Instant::now();
+    let s = UdpSocket::bind("127.0.0.1:0").await.unwrap();
+    s.send_to(&q(5), ("127.0.0.1", port)).await.unwrap();
+    let mut buf = vec![0u8; 512];
+    let (n, _) = timeout(T, s.recv_from(&mut buf)).await.unwrap().unwrap();
+    assert_eq!(answers(&buf[..n]), 1);
+    let took = started.elapsed();
+    assert!(
+        took >= Duration::from_secs(2) && took < Duration::from_secs(3),
+        "{took:?}"
+    );
+    // A slow answer is not counted against the upstream (only checks count timeouts).
+    assert_eq!(spec.upstreams.items[0].1.health().failures, 0);
+}
+
+#[tokio::test]
+async fn dns_forward_round_robin_uses_every_upstream() {
+    let (a, a_count) = dns_server(0, Duration::ZERO).await;
+    let (b, b_count) = dns_server(0, Duration::ZERO).await;
+    let spec = dns_spec(vec![udp_up(a), udp_up(b)], Balance::RoundRobin, None);
+    let port = serve_dns(spec, guard()).await;
+    for id in 0..6 {
+        assert!(ask_udp(port, &q(id)).await.is_some());
+    }
+    assert_eq!(a_count.load(Ordering::SeqCst), 3);
+    assert_eq!(b_count.load(Ordering::SeqCst), 3);
+}
+
+#[tokio::test]
+async fn dns_forward_fastest_prefers_the_quicker_upstream() {
+    let (slow, slow_count) = dns_server(0, Duration::from_millis(150)).await;
+    let (fast, fast_count) = dns_server(0, Duration::ZERO).await;
+    let spec = dns_spec(vec![udp_up(slow), udp_up(fast)], Balance::Fastest, None);
+    // Health checks measure both.
+    spec.check_all().await;
+    let port = serve_dns(spec, guard()).await;
+    for id in 0..5 {
+        assert!(ask_udp(port, &q(id)).await.is_some());
+    }
+    assert_eq!(slow_count.load(Ordering::SeqCst), 1, "only the check");
+    assert_eq!(fast_count.load(Ordering::SeqCst), 1 + 5);
+}
+
+#[tokio::test]
+async fn dns_health_checks_need_a_real_answer() {
+    let (notifier, mut alerts) = Notifier::for_tests();
+    let (ok, ok_count) = dns_server(0, Duration::ZERO).await;
+    let (nx, _) = dns_server(3, Duration::ZERO).await;
+    let (refused, _) = dns_server(5, Duration::ZERO).await;
+    let (servfail, _) = dns_server(2, Duration::ZERO).await;
+    let spec = dns_spec_with(
+        vec![udp_up(ok), udp_up(nx), udp_up(refused), udp_up(servfail)],
+        Balance::Fastest,
+        None,
+        notifier,
+    );
+    for _ in 0..3 {
+        spec.check_all().await;
+    }
+    let states: Vec<_> = spec
+        .upstreams
+        .items
+        .iter()
+        .map(|(_, m)| m.health().state)
+        .collect();
+    use health::State::{Down, Up};
+    assert_eq!(states, vec![Up, Up, Down, Down]);
+    assert_eq!(
+        ok_count.load(Ordering::SeqCst),
+        3,
+        "one real query per check"
+    );
+    let error = spec.upstreams.items[2].1.health().last_error.unwrap();
+    assert_eq!(error, "answered REFUSED for example.com");
+    let mut got = [alerts.try_recv().unwrap(), alerts.try_recv().unwrap()];
+    got.sort();
+    assert!(got[0].starts_with("🔴 DNS forward :test: up2 is down: answered REFUSED"));
+    assert!(got[1].starts_with("🔴 DNS forward :test: up3 is down: answered SERVFAIL"));
+
+    // An upstream's SERVFAIL answer goes to the client as it is.
+    let spec = dns_spec(vec![udp_up(servfail)], Balance::Fastest, None);
+    let port = serve_dns(spec, guard()).await;
+    let a = ask_udp(port, &q(8)).await.unwrap();
+    assert_eq!(a[3] & 0x0F, 2);
+}
+
+#[tokio::test]
+async fn manager_runs_health_checks_and_keeps_stats() {
+    let m = test_manager().await;
+    let a = tagged_echo(b"A").await;
+    let dead = closed_target();
+    let port = free_port();
+    let config = StreamConfig {
+        listen_port: port,
+        check_secs: Some(3600),
+        ..tcp_config(vec![dead.clone(), t(a)], vec![])
+    };
+    m.replace_stream(None, Some(&config)).await.unwrap();
+    let spec = m.stream(config.key()).unwrap();
+    // The first check runs at once.
+    for _ in 0..100 {
+        if spec.member(&dead).unwrap().health().last_check.is_some() {
+            break;
+        }
+        tokio::time::sleep(Duration::from_millis(20)).await;
+    }
+    assert!(spec.member(&dead).unwrap().health().last_check.is_some());
+    assert!(spec.member(&t(a)).unwrap().health().last_check.is_some());
+    assert_eq!(tag_of(port, b"x").await.unwrap(), b"A");
+
+    // Replacing the stream starts afresh; deleting it removes its state.
+    m.replace_stream(Some(&config), Some(&config))
+        .await
+        .unwrap();
+    let fresh = m.stream(config.key()).unwrap();
+    assert!(!Arc::ptr_eq(&spec, &fresh));
+    m.replace_stream(Some(&config), None).await.unwrap();
+    assert!(m.stream(config.key()).is_none());
+
+    // DNS: checks start with the forward and stop with it.
+    let (up, count) = dns_server(0, Duration::ZERO).await;
+    let dns_port = free_port();
+    let dns = DnsForwardConfig {
+        listen_port: dns_port,
+        listen_udp: true,
+        listen_tcp: false,
+        upstreams: vec![UpstreamConfig::Udp {
+            host: "127.0.0.1".into(),
+            port: up.port(),
+        }],
+        balance: Balance::Fastest,
+        check_name: "example.com".into(),
+        check_secs: Some(3600),
+        access_list_id: None,
+    };
+    m.replace_dns(None, Some(&dns)).await.unwrap();
+    for _ in 0..100 {
+        if count.load(Ordering::SeqCst) > 0 {
+            break;
+        }
+        tokio::time::sleep(Duration::from_millis(20)).await;
+    }
+    assert_eq!(count.load(Ordering::SeqCst), 1);
+    let running = m.dns(dns_port).unwrap();
+    assert_eq!(
+        running.upstreams.items[0].1.health().state,
+        health::State::Up
+    );
+    m.replace_dns(Some(&dns), None).await.unwrap();
+    assert!(m.dns(dns_port).is_none());
 }

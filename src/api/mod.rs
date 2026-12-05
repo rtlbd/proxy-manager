@@ -21,6 +21,7 @@ use handlers::access_lists::*;
 use handlers::auth::*;
 use handlers::certs::*;
 use handlers::hosts::*;
+use handlers::settings::*;
 use handlers::stats::*;
 use handlers::streams::*;
 use handlers::system::*;
@@ -85,17 +86,30 @@ pub fn router(
             "/streams/{port}/{protocol}",
             delete(delete_stream_protocol_handler),
         )
+        .route(
+            "/streams/{port}/{protocol}/check",
+            post(check_stream_handler),
+        )
         // DNS forwards
         .route(
             "/dns-forwards",
             get(list_dns_forwards).post(add_dns_forward),
         )
         .route("/dns-forwards/{port}", delete(delete_dns_forward_handler))
+        .route(
+            "/dns-forwards/{port}/check",
+            post(check_dns_forward_handler),
+        )
         // Settings
         .route(
             "/settings/error-page",
             get(get_error_page).post(update_error_page),
         )
+        .route(
+            "/settings/telegram",
+            get(get_telegram_settings).post(save_telegram_settings),
+        )
+        .route("/settings/telegram/test", post(test_telegram_settings))
         // Access Lists
         .route(
             "/access-lists",

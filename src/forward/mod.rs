@@ -6,17 +6,23 @@
 //! of failing silently in the background.
 
 pub mod dns;
+pub mod health;
 pub mod sni;
 pub mod stream;
 
+use crate::constants::dns as dns_limits;
 use crate::db::{self, DbPool};
+use crate::notify::Notifier;
 use crate::state::AppState;
+use health::{Balance, Balancer, Member};
 use parking_lot::Mutex;
 use serde::Serialize;
 use std::collections::{HashMap, HashSet};
 use std::fmt;
+use std::future::Future;
 use std::net::IpAddr;
 use std::sync::Arc;
+use std::time::Duration;
 use tokio::net::{TcpListener, UdpSocket};
 use tokio::task::JoinHandle;
 
@@ -64,7 +70,7 @@ impl fmt::Display for ListenKey {
 }
 
 /// Where traffic is sent.
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq, Hash)]
 pub struct Target {
     pub host: String,
     pub port: u16,
@@ -131,10 +137,32 @@ impl Guard {
 pub struct StreamConfig {
     pub listen_port: u16,
     pub protocol: Proto,
-    pub default_target: Option<Target>,
-    /// (pattern, target), TCP only.
-    pub sni_routes: Vec<(String, Target)>,
+    /// Default destinations; empty when the stream only forwards by SNI route.
+    /// A UDP stream has exactly one.
+    pub targets: Vec<Target>,
+    /// (pattern, destinations), TCP only.
+    pub sni_routes: Vec<(String, Vec<Target>)>,
+    pub balance: Balance,
+    /// Seconds between health checks (TCP only); `None`: no checks.
+    pub check_secs: Option<u32>,
     pub access_list_id: Option<i64>,
+}
+
+fn row_target(host: &str, port: i64) -> Option<Target> {
+    Some(Target {
+        host: host.to_string(),
+        port: u16::try_from(port).ok().filter(|p| *p != 0)?,
+    })
+}
+
+/// The full list of destinations if it still starts with the one kept in the
+/// older columns (an older version may have changed those), else just that one.
+fn full_list<T: PartialEq>(first: Option<T>, list: Vec<T>) -> Vec<T> {
+    match first {
+        Some(first) if list.first() == Some(&first) => list,
+        Some(first) => vec![first],
+        None => Vec::new(),
+    }
 }
 
 impl StreamConfig {
@@ -142,34 +170,60 @@ impl StreamConfig {
         ListenKey::new(self.listen_port, self.protocol)
     }
 
-    pub fn from_row(row: &db::StreamRow, routes: &[db::SniRouteRow]) -> Option<Self> {
+    /// Every destination once, in order.
+    pub fn unique_targets(&self) -> Vec<Target> {
+        let mut seen = HashSet::new();
+        self.targets
+            .iter()
+            .chain(self.sni_routes.iter().flat_map(|(_, t)| t))
+            .filter(|t| seen.insert((*t).clone()))
+            .cloned()
+            .collect()
+    }
+
+    pub fn from_rows(
+        row: &db::StreamRow,
+        routes: &[db::SniRouteRow],
+        targets: &[db::StreamTargetRow],
+    ) -> Option<Self> {
         let listen_port = u16::try_from(row.listen_port).ok()?;
         let protocol = Proto::parse(&row.protocol)?;
-        let default_target = match (&row.forward_host, row.forward_port) {
-            (Some(host), Some(port)) if !host.is_empty() => Some(Target {
-                host: host.clone(),
-                port: u16::try_from(port).ok()?,
-            }),
+        let listed = |pattern: &str| -> Vec<Target> {
+            targets
+                .iter()
+                .filter(|t| t.stream_id == row.id && t.pattern == pattern)
+                .filter_map(|t| row_target(&t.host, t.port))
+                .collect()
+        };
+        let first = match (&row.forward_host, row.forward_port) {
+            (Some(host), Some(port)) if !host.is_empty() => Some(row_target(host, port)?),
             _ => None,
         };
         let sni_routes = routes
             .iter()
             .filter(|r| r.stream_id == row.id)
             .filter_map(|r| {
+                let first = row_target(&r.forward_host, r.forward_port)?;
                 Some((
                     r.pattern.clone(),
-                    Target {
-                        host: r.forward_host.clone(),
-                        port: u16::try_from(r.forward_port).ok()?,
-                    },
+                    full_list(Some(first), listed(&r.pattern)),
                 ))
             })
             .collect();
         Some(Self {
             listen_port,
             protocol,
-            default_target,
+            targets: full_list(first, listed("")),
             sni_routes,
+            balance: row
+                .balance
+                .as_deref()
+                .and_then(Balance::parse)
+                .unwrap_or_default(),
+            check_secs: row
+                .health_check_secs
+                .and_then(|s| u32::try_from(s).ok())
+                .filter(|s| *s > 0),
             access_list_id: row.access_list_id,
         })
     }
@@ -205,7 +259,7 @@ impl UpstreamConfig {
         }
     }
 
-    fn label(&self) -> String {
+    pub fn label(&self) -> String {
         match self {
             UpstreamConfig::Udp { host, port } => {
                 format!("udp://{}", dns::upstream::socket_addr_string(host, *port))
@@ -239,13 +293,72 @@ impl UpstreamConfig {
     }
 }
 
+impl UpstreamConfig {
+    /// Builds an upstream from its saved form; ports default to 53 (853 for DoT).
+    pub fn from_parts(
+        kind: &str,
+        upstream: &str,
+        port: Option<i64>,
+        tls_name: Option<&str>,
+    ) -> Option<Self> {
+        let port = |default: u16| -> Option<u16> {
+            match port {
+                Some(p) => u16::try_from(p).ok(),
+                None => Some(default),
+            }
+        };
+        let host = upstream.to_string();
+        Some(match kind {
+            "udp" => UpstreamConfig::Udp {
+                host,
+                port: port(53)?,
+            },
+            "tcp" => UpstreamConfig::Tcp {
+                host,
+                port: port(53)?,
+            },
+            "dot" => UpstreamConfig::Tls {
+                tls_name: tls_name
+                    .filter(|n| !n.is_empty())
+                    .map(str::to_string)
+                    .unwrap_or_else(|| host.clone()),
+                host,
+                port: port(853)?,
+            },
+            "doh" => UpstreamConfig::Https { url: host },
+            _ => return None,
+        })
+    }
+
+    /// (type, host or URL, port, TLS name) as saved and shown.
+    pub fn parts(&self) -> (&'static str, &str, Option<u16>, Option<&str>) {
+        match self {
+            UpstreamConfig::Udp { host, port } | UpstreamConfig::Tcp { host, port } => {
+                (self.kind(), host, Some(*port), None)
+            }
+            UpstreamConfig::Tls {
+                host,
+                port,
+                tls_name,
+            } => (self.kind(), host, Some(*port), Some(tls_name)),
+            UpstreamConfig::Https { url } => (self.kind(), url, None, None),
+        }
+    }
+}
+
 /// A DNS forward as configured.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct DnsForwardConfig {
     pub listen_port: u16,
     pub listen_udp: bool,
     pub listen_tcp: bool,
-    pub upstream: UpstreamConfig,
+    /// At least one.
+    pub upstreams: Vec<UpstreamConfig>,
+    pub balance: Balance,
+    /// The name health checks look up.
+    pub check_name: String,
+    /// Seconds between health checks; `None`: no checks.
+    pub check_secs: Option<u32>,
     pub access_list_id: Option<i64>,
 }
 
@@ -261,7 +374,15 @@ impl DnsForwardConfig {
         keys
     }
 
-    pub fn from_row(row: &db::DnsForwardRow) -> Option<Self> {
+    pub fn listen_protocol(&self) -> &'static str {
+        match (self.listen_udp, self.listen_tcp) {
+            (true, true) => "both",
+            (false, true) => "tcp",
+            _ => "udp",
+        }
+    }
+
+    pub fn from_rows(row: &db::DnsForwardRow, upstreams: &[db::DnsUpstreamRow]) -> Option<Self> {
         let listen_port = u16::try_from(row.listen_port).ok()?;
         let (listen_udp, listen_tcp) = match row.listen_protocol.as_str() {
             "udp" => (true, false),
@@ -269,39 +390,43 @@ impl DnsForwardConfig {
             "both" => (true, true),
             _ => return None,
         };
-        let port = |default: u16| -> Option<u16> {
-            match row.upstream_port {
-                Some(p) => u16::try_from(p).ok(),
-                None => Some(default),
-            }
-        };
-        let host = row.upstream.clone();
-        let upstream = match row.upstream_type.as_str() {
-            "udp" => UpstreamConfig::Udp {
-                host,
-                port: port(53)?,
-            },
-            "tcp" => UpstreamConfig::Tcp {
-                host,
-                port: port(53)?,
-            },
-            "dot" => UpstreamConfig::Tls {
-                tls_name: row
-                    .tls_name
-                    .clone()
-                    .filter(|n| !n.is_empty())
-                    .unwrap_or_else(|| host.clone()),
-                host,
-                port: port(853)?,
-            },
-            "doh" => UpstreamConfig::Https { url: host },
-            _ => return None,
-        };
+        let first = UpstreamConfig::from_parts(
+            &row.upstream_type,
+            &row.upstream,
+            row.upstream_port,
+            row.tls_name.as_deref(),
+        )?;
+        let listed: Vec<UpstreamConfig> = upstreams
+            .iter()
+            .filter(|u| u.forward_id == row.id)
+            .filter_map(|u| {
+                UpstreamConfig::from_parts(
+                    &u.upstream_type,
+                    &u.upstream,
+                    u.upstream_port,
+                    u.tls_name.as_deref(),
+                )
+            })
+            .collect();
         Some(Self {
             listen_port,
             listen_udp,
             listen_tcp,
-            upstream,
+            upstreams: full_list(Some(first), listed),
+            balance: row
+                .balance
+                .as_deref()
+                .and_then(Balance::parse)
+                .unwrap_or_default(),
+            check_name: row
+                .health_check_name
+                .clone()
+                .filter(|n| !n.is_empty())
+                .unwrap_or_else(|| dns_limits::CHECK_NAME.to_string()),
+            check_secs: match row.health_check_secs {
+                None => Some(dns_limits::CHECK_INTERVAL_SECS),
+                Some(secs) => u32::try_from(secs).ok().filter(|s| *s > 0),
+            },
             access_list_id: row.access_list_id,
         })
     }
@@ -337,33 +462,95 @@ enum Service {
     Dns(Arc<dns::DnsSpec>),
 }
 
-/// Starts, stops and tracks all stream and DNS listeners.
+/// The running form of a stream: one health record per destination, shared
+/// by the default destinations and the SNI routes that list it.
+fn build_stream_spec(config: &StreamConfig, notifier: &Notifier) -> stream::StreamSpec {
+    let context = format!("Stream :{}", config.key());
+    let members: Vec<(Target, Arc<Member>)> = config
+        .unique_targets()
+        .into_iter()
+        .map(|t| {
+            let member = Member::new(context.clone(), t.to_string(), notifier.clone());
+            (t, Arc::new(member))
+        })
+        .collect();
+    let balancer = |targets: &[Target]| -> Balancer<Target> {
+        let items = targets
+            .iter()
+            .filter_map(|t| {
+                let (_, member) = members.iter().find(|(m, _)| m == t)?;
+                Some((t.clone(), member.clone()))
+            })
+            .collect();
+        Balancer::new(config.balance, items)
+    };
+    stream::StreamSpec {
+        listen_port: config.listen_port,
+        default: (!config.targets.is_empty()).then(|| balancer(&config.targets)),
+        routes: sni::SniRouter::new(
+            config
+                .sni_routes
+                .iter()
+                .map(|(pattern, targets)| (pattern.clone(), balancer(targets))),
+        ),
+        members: members.clone(),
+        access_list_id: config.access_list_id,
+        counters: Arc::default(),
+    }
+}
+
+/// A background health check loop.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+enum Monitor {
+    Stream(ListenKey),
+    Dns(u16),
+}
+
+/// Starts, stops and tracks all stream and DNS listeners, and the health
+/// checks of their destinations.
 pub struct ForwardManager {
     db_pool: DbPool,
     guard: Guard,
+    notifier: Notifier,
     tasks: Mutex<HashMap<ListenKey, JoinHandle<()>>>,
     errors: Mutex<HashMap<ListenKey, String>>,
+    streams: Mutex<HashMap<ListenKey, Arc<stream::StreamSpec>>>,
+    dns: Mutex<HashMap<u16, Arc<dns::DnsSpec>>>,
+    monitors: Mutex<HashMap<Monitor, JoinHandle<()>>>,
 }
 
 impl ForwardManager {
-    pub fn new(db_pool: DbPool, state: Arc<AppState>, blocked: HashSet<IpAddr>) -> Self {
+    pub fn new(
+        db_pool: DbPool,
+        state: Arc<AppState>,
+        blocked: HashSet<IpAddr>,
+        notifier: Notifier,
+    ) -> Self {
         Self {
             db_pool,
             guard: Guard::new(state, blocked),
+            notifier,
             tasks: Mutex::new(HashMap::new()),
             errors: Mutex::new(HashMap::new()),
+            streams: Mutex::new(HashMap::new()),
+            dns: Mutex::new(HashMap::new()),
+            monitors: Mutex::new(HashMap::new()),
         }
     }
 
     /// Starts every stream and DNS forward saved in the database.
     pub async fn start_all(&self) {
-        match (
-            db::get_all_streams(&self.db_pool).await,
-            db::get_all_sni_routes(&self.db_pool).await,
-        ) {
-            (Ok(streams), Ok(routes)) => {
+        let loaded = async {
+            Ok::<_, sqlx::Error>((
+                db::get_all_streams(&self.db_pool).await?,
+                db::get_all_sni_routes(&self.db_pool).await?,
+                db::get_all_stream_targets(&self.db_pool).await?,
+            ))
+        };
+        match loaded.await {
+            Ok((streams, routes, targets)) => {
                 for row in &streams {
-                    match StreamConfig::from_row(row, &routes) {
+                    match StreamConfig::from_rows(row, &routes, &targets) {
                         Some(config) => self.start_stream(&config).await,
                         None => tracing::error!(
                             "❌ Stream on port {} has an invalid configuration",
@@ -373,12 +560,18 @@ impl ForwardManager {
                 }
                 tracing::info!("✅ Loaded {} streams", streams.len());
             }
-            (Err(e), _) | (_, Err(e)) => tracing::error!("❌ Failed to load streams: {}", e),
+            Err(e) => tracing::error!("❌ Failed to load streams: {}", e),
         }
-        match db::get_all_dns_forwards(&self.db_pool).await {
-            Ok(forwards) => {
+        let loaded = async {
+            Ok::<_, sqlx::Error>((
+                db::get_all_dns_forwards(&self.db_pool).await?,
+                db::get_all_dns_upstreams(&self.db_pool).await?,
+            ))
+        };
+        match loaded.await {
+            Ok((forwards, upstreams)) => {
                 for row in &forwards {
-                    match DnsForwardConfig::from_row(row) {
+                    match DnsForwardConfig::from_rows(row, &upstreams) {
                         Some(config) => self.start_dns(&config).await,
                         None => tracing::error!(
                             "❌ DNS forward on port {} has an invalid configuration",
@@ -418,6 +611,16 @@ impl ForwardManager {
         keys
     }
 
+    /// The running stream on a port, with its destinations' health and traffic.
+    pub fn stream(&self, key: ListenKey) -> Option<Arc<stream::StreamSpec>> {
+        self.streams.lock().get(&key).cloned()
+    }
+
+    /// The running DNS forward on a port, with its upstreams' health.
+    pub fn dns(&self, port: u16) -> Option<Arc<dns::DnsSpec>> {
+        self.dns.lock().get(&port).cloned()
+    }
+
     /// Stops a listener and waits until its port is closed.
     async fn stop(&self, key: ListenKey) {
         self.errors.lock().remove(&key);
@@ -426,6 +629,34 @@ impl ForwardManager {
             task.abort();
             let _ = task.await;
             tracing::info!("⏹️ Stopped listener on {}", key);
+        }
+    }
+
+    async fn stop_stream(&self, key: ListenKey) {
+        self.stop_monitor(Monitor::Stream(key)).await;
+        self.streams.lock().remove(&key);
+        self.stop(key).await;
+    }
+
+    async fn stop_dns(&self, config: &DnsForwardConfig) {
+        self.stop_monitor(Monitor::Dns(config.listen_port)).await;
+        self.dns.lock().remove(&config.listen_port);
+        for key in config.keys() {
+            self.stop(key).await;
+        }
+    }
+
+    fn start_monitor(&self, which: Monitor, work: impl Future<Output = ()> + Send + 'static) {
+        if let Some(old) = self.monitors.lock().insert(which, tokio::spawn(work)) {
+            old.abort();
+        }
+    }
+
+    async fn stop_monitor(&self, which: Monitor) {
+        let task = self.monitors.lock().remove(&which);
+        if let Some(task) = task {
+            task.abort();
+            let _ = task.await;
         }
     }
 
@@ -443,48 +674,74 @@ impl ForwardManager {
         }
     }
 
-    fn stream_service(config: &StreamConfig) -> Service {
-        Service::Stream(Arc::new(stream::StreamSpec {
-            listen_port: config.listen_port,
-            default_target: config.default_target.clone(),
-            routes: sni::SniRouter::new(config.sni_routes.clone()),
-            access_list_id: config.access_list_id,
-        }))
+    fn stream_spec(&self, config: &StreamConfig) -> Arc<stream::StreamSpec> {
+        Arc::new(build_stream_spec(config, &self.notifier))
     }
 
-    fn dns_service(config: &DnsForwardConfig) -> Result<Service, String> {
-        Ok(Service::Dns(Arc::new(dns::DnsSpec::new(
+    fn dns_spec(&self, config: &DnsForwardConfig) -> Result<Arc<dns::DnsSpec>, String> {
+        let context = format!("DNS forward :{}", config.listen_port);
+        let mut items = Vec::new();
+        for upstream in &config.upstreams {
+            let member = Member::new(context.clone(), upstream.label(), self.notifier.clone());
+            items.push((upstream.build()?, Arc::new(member)));
+        }
+        Ok(Arc::new(dns::DnsSpec::new(
             config.listen_port,
-            config.upstream.build()?,
-            config.upstream.label(),
+            Balancer::new(config.balance, items),
             config.access_list_id,
-        ))))
+            config.check_name.clone(),
+        )))
     }
 
     fn log_stream(config: &StreamConfig) {
-        let default = config
-            .default_target
-            .as_ref()
-            .map(|t| t.to_string())
-            .unwrap_or_else(|| "-".into());
+        let list = |targets: &[Target]| {
+            if targets.is_empty() {
+                "-".to_string()
+            } else {
+                targets
+                    .iter()
+                    .map(|t| t.to_string())
+                    .collect::<Vec<_>>()
+                    .join(", ")
+            }
+        };
         tracing::info!(
-            "▶️ Stream :{} -> {} ({} SNI routes)",
+            "▶️ Stream :{} -> {} ({} SNI routes, {}, health checks {})",
             config.key(),
-            default,
-            config.sni_routes.len()
+            list(&config.targets),
+            config.sni_routes.len(),
+            config.balance.as_str(),
+            config
+                .check_secs
+                .map(|s| format!("every {s}s"))
+                .unwrap_or_else(|| "off".into())
         );
+    }
+
+    /// Runs a stream on an open port, with its health checks.
+    fn run_stream(&self, config: &StreamConfig, bound: Bound) {
+        let key = config.key();
+        Self::log_stream(config);
+        let spec = self.stream_spec(config);
+        self.streams.lock().insert(key, spec.clone());
+        if config.protocol == Proto::Tcp
+            && let Some(secs) = config.check_secs
+        {
+            let every = Duration::from_secs(u64::from(secs));
+            self.start_monitor(Monitor::Stream(key), stream::monitor(spec.clone(), every));
+        }
+        self.run(key, bound, Service::Stream(spec));
     }
 
     /// Starts a stream, recording (not returning) a failure. Used at startup.
     async fn start_stream(&self, config: &StreamConfig) {
         let key = config.key();
         match bind(key).await {
-            Ok(bound) => {
-                Self::log_stream(config);
-                self.run(key, bound, Self::stream_service(config));
-            }
+            Ok(bound) => self.run_stream(config, bound),
             Err(e) => {
                 tracing::error!("❌ Stream: {}", e);
+                self.notifier
+                    .alert(format!("🔴 Stream :{key} could not start: {e}"));
                 self.errors.lock().insert(key, e);
             }
         }
@@ -494,6 +751,10 @@ impl ForwardManager {
     async fn start_dns(&self, config: &DnsForwardConfig) {
         if let Err(e) = self.try_start_dns(config).await {
             tracing::error!("❌ DNS forward :{}: {}", config.listen_port, e);
+            self.notifier.alert(format!(
+                "🔴 DNS forward :{} could not start: {e}",
+                config.listen_port
+            ));
             for key in config.keys() {
                 self.errors.lock().insert(key, e.clone());
             }
@@ -501,13 +762,13 @@ impl ForwardManager {
     }
 
     async fn try_start_dns(&self, config: &DnsForwardConfig) -> Result<(), String> {
-        let service = Self::dns_service(config)?;
+        let spec = self.dns_spec(config)?;
         let mut bound = Vec::new();
         for key in config.keys() {
             bound.push((key, bind(key).await?)); // dropping `bound` on error closes the others
         }
         tracing::info!(
-            "▶️ DNS forward :{} ({}) -> {}",
+            "▶️ DNS forward :{} ({}) -> {} ({}, health checks {})",
             config.listen_port,
             config
                 .keys()
@@ -515,10 +776,28 @@ impl ForwardManager {
                 .map(|k| k.proto.as_str())
                 .collect::<Vec<_>>()
                 .join("+"),
-            config.upstream.label()
+            config
+                .upstreams
+                .iter()
+                .map(UpstreamConfig::label)
+                .collect::<Vec<_>>()
+                .join(", "),
+            config.balance.as_str(),
+            config
+                .check_secs
+                .map(|s| format!("every {s}s"))
+                .unwrap_or_else(|| "off".into())
         );
+        self.dns.lock().insert(config.listen_port, spec.clone());
+        if let Some(secs) = config.check_secs {
+            let every = Duration::from_secs(u64::from(secs));
+            self.start_monitor(
+                Monitor::Dns(config.listen_port),
+                dns::monitor(spec.clone(), every),
+            );
+        }
         for (key, b) in bound {
-            self.run(key, b, service.clone());
+            self.run(key, b, Service::Dns(spec.clone()));
         }
         Ok(())
     }
@@ -531,13 +810,12 @@ impl ForwardManager {
         new: Option<&StreamConfig>,
     ) -> Result<(), String> {
         if let Some(old) = old {
-            self.stop(old.key()).await;
+            self.stop_stream(old.key()).await;
         }
         let Some(new) = new else { return Ok(()) };
         match bind(new.key()).await {
             Ok(bound) => {
-                Self::log_stream(new);
-                self.run(new.key(), bound, Self::stream_service(new));
+                self.run_stream(new, bound);
                 Ok(())
             }
             Err(e) => {
@@ -556,9 +834,7 @@ impl ForwardManager {
         new: Option<&DnsForwardConfig>,
     ) -> Result<(), String> {
         if let Some(old) = old {
-            for key in old.keys() {
-                self.stop(key).await;
-            }
+            self.stop_dns(old).await;
         }
         let Some(new) = new else { return Ok(()) };
         match self.try_start_dns(new).await {

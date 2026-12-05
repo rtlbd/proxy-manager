@@ -42,6 +42,49 @@ pub fn is_truncated(msg: &[u8]) -> bool {
     msg.len() >= HEADER_LEN && msg[2] & FLAG_TC != 0
 }
 
+/// The response code (low 4 bits of the header): 0 NOERROR, 2 SERVFAIL, 3 NXDOMAIN, 5 REFUSED.
+pub fn rcode(msg: &[u8]) -> Option<u8> {
+    (msg.len() >= HEADER_LEN).then(|| msg[3] & 0x0F)
+}
+
+pub const RCODE_NOERROR: u8 = 0;
+pub const RCODE_NXDOMAIN: u8 = 3;
+
+pub fn rcode_name(code: u8) -> String {
+    match code {
+        0 => "NOERROR".into(),
+        1 => "FORMERR".into(),
+        2 => "SERVFAIL".into(),
+        3 => "NXDOMAIN".into(),
+        4 => "NOTIMP".into(),
+        5 => "REFUSED".into(),
+        other => format!("RCODE {other}"),
+    }
+}
+
+/// A recursive query for `name` (A record), as sent by health checks.
+/// `None` when the name is not a valid DNS name.
+pub fn build_query(id: u16, name: &str) -> Option<Vec<u8>> {
+    let name = name.trim().trim_end_matches('.');
+    if name.is_empty() || name.len() > 253 {
+        return None;
+    }
+    let mut msg = Vec::with_capacity(HEADER_LEN + name.len() + 6);
+    msg.extend_from_slice(&id.to_be_bytes());
+    msg.extend_from_slice(&[0x01, 0x00]); // RD
+    msg.extend_from_slice(&[0, 1, 0, 0, 0, 0, 0, 0]); // one question
+    for label in name.split('.') {
+        let len = u8::try_from(label.len())
+            .ok()
+            .filter(|l| (1..=63).contains(l))?;
+        msg.push(len);
+        msg.extend_from_slice(label.as_bytes());
+    }
+    msg.push(0);
+    msg.extend_from_slice(&[0, 1, 0, 1]); // A, IN
+    Some(msg)
+}
+
 /// Returns the position just after the (possibly compressed) name at `pos`.
 fn skip_name(msg: &[u8], mut pos: usize) -> Option<usize> {
     for _ in 0..128 {
@@ -190,6 +233,20 @@ pub(crate) mod tests {
         let r = answer(&q, 1);
         assert!(is_response(&r) && !is_truncated(&r));
         assert!(!is_query(&[0u8; 5]));
+    }
+
+    #[test]
+    fn health_check_query() {
+        let q = build_query(0x1234, "Example.COM.").unwrap();
+        assert_eq!(q, query(0x1234, "Example.COM", None));
+        assert!(is_query(&q));
+        assert_eq!(rcode(&answer(&q, 1)), Some(RCODE_NOERROR));
+        assert_eq!(rcode(&servfail(&q)), Some(RCODE_SERVFAIL));
+        assert_eq!(rcode(&[0u8; 4]), None);
+        assert!(build_query(1, "").is_none());
+        assert!(build_query(1, "a..b").is_none());
+        assert!(build_query(1, &format!("{}.com", "x".repeat(64))).is_none());
+        assert!(build_query(1, &"a.".repeat(130)).is_none());
     }
 
     #[test]

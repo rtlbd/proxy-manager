@@ -8,6 +8,7 @@ pub mod access_lists;
 pub mod auth;
 pub mod certs;
 pub mod hosts;
+pub mod settings;
 pub mod stats;
 pub mod streams;
 pub mod system;
