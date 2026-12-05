@@ -56,8 +56,19 @@ impl CachedCert {
     }
 }
 
+/// The certificate names tried for a server name, in order: the name itself,
+/// then the wildcard for its parent (`*.example.com` for `a.example.com`).
+/// When none of their files exist, the default certificate is served.
+pub fn cert_names(domain: &str) -> Vec<String> {
+    let mut names = vec![domain.to_string()];
+    if let Some((_, parent)) = domain.split_once('.') {
+        names.push(format!("*.{parent}"));
+    }
+    names
+}
+
 /// Rejects names that could escape the certificate directory (SNI is client input).
-fn is_safe_cert_name(name: &str) -> bool {
+pub fn is_safe_cert_name(name: &str) -> bool {
     !name.is_empty() && !name.contains(['/', '\\']) && !name.contains("..")
 }
 
@@ -196,19 +207,11 @@ impl DynamicCertManager {
 
     /// Gets a domain's certificate: exact match, then wildcard, then the default.
     async fn get_cert_for_domain(&self, domain: &str) -> CertKeyPair {
-        if let Some(pair) = self.cached_or_load(domain).await {
-            return pair;
-        }
-
-        // Look for a wildcard certificate (e.g. *.example.com)
-        if let Some((_, parent_domain)) = domain.split_once('.') {
-            let wildcard = format!("*.{}", parent_domain);
-            if let Some(pair) = self.cached_or_load(&wildcard).await {
-                tracing::debug!(
-                    "🔐 Using wildcard certificate for: {} -> {}",
-                    domain,
-                    wildcard
-                );
+        for name in cert_names(domain) {
+            if let Some(pair) = self.cached_or_load(&name).await {
+                if name != domain {
+                    tracing::debug!("🔐 Using wildcard certificate for: {} -> {}", domain, name);
+                }
                 return pair;
             }
         }

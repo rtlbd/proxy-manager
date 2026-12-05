@@ -360,6 +360,55 @@ Create a new ACL.
 
 ---
 
+## Tools
+
+Operators and admins only. Each run counts against a per-user limit; over it the answer is `429 Too Many Requests` with a `Retry-After` header (seconds). A failure that is the answer, such as a name that does not resolve, comes back as `200` with `{ "error": "..." }`.
+
+### `POST /tools/dns`
+```json
+{
+  "name": "example.com",
+  "types": ["A", "AAAA"],
+  "servers": [
+    { "type": "system" },
+    { "type": "udp", "host": "1.1.1.1", "port": 53 },
+    { "type": "dot", "host": "1.1.1.1", "tls_name": "cloudflare-dns.com" },
+    { "type": "doh", "host": "https://dns.google/dns-query" }
+  ],
+  "recursion": true,
+  "dnssec": false,
+  "timeout_ms": 5000
+}
+```
+Up to 4 types and 6 servers, at most 12 queries (servers × types) at once, sent together. An IP address as `name` is looked up as PTR. Returns `{ name, reverse, results: [{ server_index, server, type, elapsed_ms, answer, error }] }`; `answer` has `rcode`, `flags`, `answer`, `authority`, `additional` (records of `name`, `type`, `class`, `ttl`, `data`) and `edns`. Limit: 20 queries a second and 300 a minute per user.
+
+### `POST /tools/port`
+`{ "host": "db.internal", "port": 5432, "timeout_ms": 5000 }` — returns `{ host, port, resolve_ms, open, attempts: [{ address, result, elapsed_ms, error }] }`, `result` being `open`, `refused`, `timeout`, `unreachable` or `error`.
+
+### `POST /tools/http`
+```json
+{
+  "url": "https://app.example.com/health",
+  "method": "GET",
+  "headers": [{ "name": "Authorization", "value": "Bearer ..." }],
+  "body": null,
+  "connect_to": "127.0.0.1",
+  "follow_redirects": true,
+  "verify_tls": true,
+  "timeout_ms": 10000
+}
+```
+`connect_to` is an address or host name (used for every port of the URL's host) or `address:port` (for the URL's port only). Up to 30 headers (not `Content-Length`, `Transfer-Encoding` or connection headers), a body up to 64 KB, a timeout up to 30 s, up to 10 redirects. Returns `{ hops: [...], too_many_redirects }`; each hop has `url`, `method`, `address`, `status`, `reason`, `version`, `headers`, `tls`, `timing`, `body` (text, up to 64 KB), `body_bytes`, `redirect_to`, `error` and `error_kind`.
+
+### `POST /tools/tls`
+`{ "host": "example.com", "port": 443, "sni": null, "timeout_ms": 5000 }` — returns the address, `protocol`, `cipher`, `alpn`, `trusted`, `verify_error`, `name_matches` and the certificate `chain`.
+
+### `POST /tools/preflight`
+`{ "domain": "app.example.com" }` (or `*.example.com`) — returns `{ domain, wildcard, ready, checks: [{ id, status, detail }] }` with checks `name`, `dns`, `server_ip`, `points_here`, `caa`, `http01`, `certificate` and `host`, each `pass`, `warn`, `fail`, `info` or `skip`.
+
+### `POST /tools/route`
+`{ "url": "https://app.example.com/api/x", "client_ip": "203.0.113.7" }` — what the proxy would do with the request, from the current configuration; no request is sent. `outcome.kind` is `blocked`, `acme`, `not_found`, `force_https`, `redirect`, `forbidden`, `auth`, `no_targets` or `proxy`, with the host, access list, location, upstream and certificate details that led there. Limit: 120 a minute per user.
+
 ## Monitoring
 
 ### `GET /stats/realtime`

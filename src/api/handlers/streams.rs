@@ -588,7 +588,7 @@ pub async fn list_dns_forwards(
     ))
 }
 
-fn upstream_config(u: &DnsUpstreamReq) -> Result<UpstreamConfig, AppError> {
+pub(crate) fn upstream_config(u: &DnsUpstreamReq) -> Result<UpstreamConfig, AppError> {
     let kind = u.upstream_type.trim().to_ascii_lowercase();
     if kind == "doh" {
         let raw = u.upstream.trim();

@@ -3,7 +3,7 @@ import { Toaster, toast } from "sonner";
 import { useTranslation } from "react-i18next";
 import {
   Lock, Loader2, Menu, LayoutDashboard, Globe, Route, ShieldBan, FileLock2,
-  Users, History, ScrollText, Cpu, Settings as SettingsIcon, type LucideIcon,
+  Users, History, ScrollText, Cpu, Wrench, Settings as SettingsIcon, type LucideIcon,
 } from "lucide-react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { ReactQueryDevtools } from "@tanstack/react-query-devtools";
@@ -21,6 +21,7 @@ import { DashboardTab } from "@/components/dashboard/DashboardTab";
 import { HostsTab } from "@/components/hosts/HostsTab";
 import { ForwardTab } from "@/components/forward/ForwardTab";
 import { SystemTab } from "@/components/system/SystemTab";
+import { ToolsTab } from "@/components/tools/ToolsTab";
 import { LogsTab } from "@/components/dashboard/LogsTab";
 import { SettingsTab } from "@/components/dashboard/SettingsTab";
 import { AccessListsTab } from "@/components/access/AccessListsTab";
@@ -34,7 +35,7 @@ import { useCurrentUser } from "@/hooks/useUsers";
 import { AuthContext } from "@/hooks/useAuth";
 import { api } from "@/lib/api";
 import { cn } from "@/lib/utils";
-import { DEFAULT_TAB, forwardSection, readHash } from "@/lib/navigation";
+import { DEFAULT_TAB, forwardSection, readHash, toolsSection } from "@/lib/navigation";
 import appLogo from '@/assets/logo.svg';
 
 const queryClient = new QueryClient({
@@ -190,6 +191,10 @@ function MainLayout({ onLogout }: { onLogout: () => void }) {
     ...(isAdmin ? [{ value: "users", label: t('tabs.users'), icon: Users, content: <UsersTab /> }] : []),
     { value: "audit", label: t('tabs.auditLogs'), icon: History, content: <AuditLogsTab /> },
     ...(canManageHosts ? [{ value: "logs", label: t('tabs.logs'), icon: ScrollText, content: <LogsTab /> }] : []),
+    ...(canManageHosts ? [{
+      value: "tools", label: t('tabs.tools'), icon: Wrench,
+      content: <ToolsTab section={toolsSection(route.section)} onSectionChange={(s) => navigate("tools", s)} />,
+    }] : []),
     ...(isAdmin ? [{ value: "system", label: t('tabs.system'), icon: Cpu, content: <SystemTab /> }] : []),
     ...(isAdmin ? [{ value: "settings", label: t('tabs.settings'), icon: SettingsIcon, content: <SettingsTab /> }] : []),
   ];

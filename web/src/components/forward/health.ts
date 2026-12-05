@@ -1,3 +1,4 @@
+import type { TFunction } from "i18next";
 import { useTranslation } from "react-i18next";
 import type { Balance } from "@/hooks/useForward";
 
@@ -16,6 +17,6 @@ export function useAgo() {
   };
 }
 
-export function intervalText(secs: number, t: (key: string, o?: Record<string, unknown>) => string) {
+export function intervalText(secs: number, t: TFunction) {
   return secs % 60 === 0 ? t('health.everyMinutes', { n: secs / 60 }) : t('health.everySeconds', { n: secs });
 }

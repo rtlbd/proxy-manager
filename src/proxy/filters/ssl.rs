@@ -39,14 +39,9 @@ impl ProxyFilter for SslFilter {
             };
 
             if host_config.ssl_forced && !is_tls {
-                let path = session.req_header().uri.path();
-                let query = session
-                    .req_header()
-                    .uri
-                    .query()
-                    .map(|q| format!("?{}", q))
-                    .unwrap_or_default();
-                let new_url = format!("https://{}{}{}", ctx.host, path, query);
+                let uri = &session.req_header().uri;
+                let new_url =
+                    crate::proxy::routing::https_redirect_url(&ctx.host, uri.path(), uri.query());
 
                 let mut header = ResponseHeader::build(301, Some(4)).map_err(|e| {
                     Error::explain(

@@ -1,25 +1,11 @@
 use super::{FilterResult, ProxyCtx, ProxyFilter};
 use crate::constants;
+use crate::proxy::routing::redirect_url;
 use async_trait::async_trait;
 use pingora::http::ResponseHeader;
 use pingora::prelude::*;
 
 pub struct RedirectFilter;
-
-/// The `Location` for a redirect: the target URL, followed by the request path
-/// and query when `keep_path` is set.
-fn redirect_url(target: &str, keep_path: bool, path: &str, query: Option<&str>) -> String {
-    if !keep_path {
-        return target.to_string();
-    }
-    let base = if target.ends_with('/') && path.starts_with('/') {
-        &target[..target.len() - 1]
-    } else {
-        target
-    };
-    let query = query.map(|q| format!("?{q}")).unwrap_or_default();
-    format!("{base}{path}{query}")
-}
 
 #[async_trait]
 impl ProxyFilter for RedirectFilter {
@@ -72,30 +58,5 @@ impl ProxyFilter for RedirectFilter {
             return Ok(FilterResult::Handled);
         }
         Ok(FilterResult::Continue)
-    }
-}
-
-#[cfg(test)]
-mod tests {
-    use super::redirect_url;
-
-    #[test]
-    fn keeps_path_and_query() {
-        assert_eq!(
-            redirect_url("https://new.example", true, "/a/b", Some("x=1")),
-            "https://new.example/a/b?x=1"
-        );
-        assert_eq!(
-            redirect_url("https://new.example/", true, "/a", None),
-            "https://new.example/a"
-        );
-    }
-
-    #[test]
-    fn fixed_target() {
-        assert_eq!(
-            redirect_url("https://new.example/landing", false, "/a/b", Some("x=1")),
-            "https://new.example/landing"
-        );
     }
 }

@@ -27,9 +27,11 @@ A guide to the directories and files in this repository.
 - `tls_manager.rs`: SNI-based dynamic TLS certificate selection.
 - `forward/`: Port forwards (TCP/UDP streams with SNI routing) and the DNS forwarder (UDP, TCP, DoT and DoH upstreams).
 - `system.rs`: OS and resource usage snapshot for the System page.
+- `tools/`: The diagnostic tools (DNS lookup, port check, HTTP tester, TLS inspector, Let's Encrypt pre-flight, route tester) and their per-user limits.
+- `proxy/routing.rs`: Routing decisions shared by the proxy and the route tester.
 
 ## Web UI Structure (`/web/src`)
-- `components/`: UI components, grouped by feature (hosts, forward, system, access, dns, users, audit, dashboard) plus shared shadcn/ui primitives in `components/ui/`.
+- `components/`: UI components, grouped by feature (hosts, forward, tools, system, access, dns, users, audit, dashboard) plus shared shadcn/ui primitives in `components/ui/`.
 - `hooks/`: Custom React hooks (data fetching with TanStack Query).
 - `lib/`: Utility functions and API client.
 - `locales/`: UI translations (`en`, `bn`).

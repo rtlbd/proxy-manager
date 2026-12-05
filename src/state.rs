@@ -75,24 +75,38 @@ pub struct AccessListConfig {
 }
 
 impl AccessListConfig {
-    /// Applies the IP rules: the first rule naming the address decides; when
-    /// none does, the address is refused if there are any "allow" rules.
-    /// This is the same decision the HTTP access filter makes.
-    pub fn allows_ip(&self, ip: IpAddr) -> bool {
+    /// The first IP rule naming `ip`.
+    pub fn rule_for(&self, ip: IpAddr) -> Option<&AccessListIpConfig> {
         let ip = ip.to_canonical();
-        let mut has_allow_rules = false;
-        for rule in &self.ips {
-            let is_allow = rule.action == "allow";
-            has_allow_rules |= is_allow;
-            let matches = match rule.ip.trim().parse::<IpAddr>() {
+        self.ips
+            .iter()
+            .find(|rule| match rule.ip.trim().parse::<IpAddr>() {
                 Ok(rule_ip) => rule_ip.to_canonical() == ip,
                 Err(_) => rule.ip.trim() == ip.to_string(),
-            };
-            if matches {
-                return is_allow;
-            }
+            })
+    }
+
+    pub fn has_allow_rules(&self) -> bool {
+        self.ips.iter().any(|rule| rule.action == "allow")
+    }
+
+    /// Applies the IP rules: the first rule naming the address decides; when
+    /// none does, the address is refused if there are any "allow" rules.
+    /// Hosts, port forwards and DNS forwards all decide this way.
+    pub fn allows_ip(&self, ip: IpAddr) -> bool {
+        match self.rule_for(ip) {
+            Some(rule) => rule.action == "allow",
+            None => !self.has_allow_rules(),
         }
-        !has_allow_rules
+    }
+
+    /// Like [`allows_ip`](Self::allows_ip); a client whose address is not
+    /// known matches no rule.
+    pub fn allows_client(&self, ip: Option<IpAddr>) -> bool {
+        match ip {
+            Some(ip) => self.allows_ip(ip),
+            None => !self.has_allow_rules(),
+        }
     }
 }
 
@@ -262,6 +276,15 @@ mod tests {
     fn first_matching_rule_wins() {
         let l = list(&[("1.2.3.4", "deny"), ("1.2.3.4", "allow")]);
         assert!(!l.allows_ip(ip("1.2.3.4")));
+    }
+
+    #[test]
+    fn unknown_client() {
+        assert!(list(&[("1.2.3.4", "deny")]).allows_client(None));
+        assert!(!list(&[("1.2.3.4", "allow")]).allows_client(None));
+        let l = list(&[(" 1.2.3.4 ", "deny"), ("5.6.7.8", "allow")]);
+        assert_eq!(l.rule_for(ip("1.2.3.4")).unwrap().action, "deny");
+        assert!(l.rule_for(ip("9.9.9.9")).is_none());
     }
 
     #[test]

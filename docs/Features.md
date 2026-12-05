@@ -8,6 +8,7 @@ proxy-manager is packed with features designed for performance and ease of use.
 - [Forward](#forward)
 - [Access Control Lists](#access-control-lists)
 - [Monitoring & Stats](#monitoring--stats)
+- [Tools](#tools)
 - [System](#system)
 
 ## Proxy Hosts
@@ -72,6 +73,19 @@ Keep an eye on your traffic in real-time.
 - **Audit Logs**: Track configuration changes made by administrators.
 - **Access Logs**: View detailed proxy logs for troubleshooting.
 - **Prometheus Metrics**: Export metrics to your existing monitoring stack (Grafana/Prometheus) via the `/metrics` endpoint.
+
+## Tools
+Diagnostics run from the proxy-manager server, for operators and admins. Every run is limited per user (DNS: 20 queries a second and 300 a minute; the other network tools: 30 runs a minute) and written to the audit log, once a minute for a repeated run.
+- **SSL Pre-flight**: before asking Let's Encrypt for a certificate, checks the domain name, its A/AAAA records (asked of public resolvers), this server's public address and whether the domain points to it (an AAAA record elsewhere is flagged, as Let's Encrypt tries IPv6 first), the CAA records, and the HTTP-01 challenge: a test file is served through the proxy and fetched from the domain's address on port 80. A wildcard needs a DNS provider instead. The HTTP-01 check is made from the server itself, so a router without NAT loopback can fail it while Let's Encrypt would succeed.
+- **DNS Lookup**: any name, any server: the system resolver, UDP, TCP, DNS over TLS or DNS over HTTPS, on any port. A, AAAA, CNAME, MX, TXT, NS, SOA, CAA, SRV, PTR, DS, DNSKEY and HTTPS records (up to four at once); an IP address becomes a PTR lookup. Recursion and the DNSSEC DO bit can be set. Repeat the query up to 50 times (at least 200 ms apart) for min/avg/p95/max times, how often each answer came and the TTLs, or add up to six servers to compare them side by side.
+- **Port Check**: opens a TCP connection to a host and port from the server, trying every address the name resolves to.
+- **HTTP Tester**: sends a request (GET, HEAD, POST, PUT, PATCH, DELETE or OPTIONS, with headers and a body) and shows each redirect with its status, headers, body (up to 64 KB), certificate and timing (DNS, connect, TLS, wait, download). *Connect to* sends it to another address than DNS gives, like `curl --resolve` (an address alone) or `curl --connect-to` (address and port).
+- **SSL Inspector**: connects to a TLS server, with an optional SNI name, and shows the protocol, cipher, ALPN, whether the certificate is trusted and valid for the name, and every certificate of the chain (names, validity, key, issuer, fingerprint).
+- **Route Tester**: type a URL, optionally with a client IP, and see what the proxy does with it, step by step, from the live configuration: the block list, the certificate challenge, the host, Force HTTPS, the redirect, the access list (which IP rule decided, and whether a password is asked), the location and rewritten path, the upstream addresses, timeouts and added headers, and the certificate served. It uses the same routing code as the proxy, and sends no request.
+
+<img width="1300" alt="DNS lookup" src="images/tools-dns.png" />
+
+<img width="1300" alt="Route tester" src="images/tools-route.png" />
 
 ## System
 A read-only page for admins that shows the server proxy-manager runs on, updated every 3 seconds:

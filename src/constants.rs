@@ -22,6 +22,8 @@ pub mod network {
 
 /// Certificate Settings
 pub mod cert {
+    /// Where certificates are kept: `<name>.crt` and `<name>.key`.
+    pub const DIR: &str = "data/certs";
     pub const RSA_BITS: u32 = 2048;
     pub const VALIDITY_DAYS: u32 = 3650; // 10 years
     /// Seconds a loaded certificate is cached before being re-read from disk.

@@ -279,7 +279,7 @@ impl UpstreamConfig {
         }
     }
 
-    fn build(&self) -> Result<dns::Upstream, String> {
+    pub(crate) fn build(&self) -> Result<dns::Upstream, String> {
         Ok(match self {
             UpstreamConfig::Udp { host, port } => dns::Upstream::udp(host, *port),
             UpstreamConfig::Tcp { host, port } => dns::Upstream::tcp(host, *port),

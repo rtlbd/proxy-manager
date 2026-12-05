@@ -41,6 +41,9 @@ sysinfo = { version = "0.40.5", default-features = false, features = ["system", 
 tokio-openssl = "0.6"
 openssl-probe = "0.2"
 reqwest = { version = "0.13.5", default-features = false, features = ["native-tls", "http2"] }
+hyper = { version = "1.13.0", features = ["client", "http1"] }
+hyper-util = { version = "0.1.21", features = ["tokio"] }
+http-body-util = "0.1.5"
 
 [dev-dependencies]
 tokio-test = "0.4"
