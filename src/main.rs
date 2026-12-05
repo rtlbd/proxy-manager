@@ -99,7 +99,6 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
 
         // 5. Certificate auto-renewal scheduler (checks every hour)
         let pool_for_acme = pool.clone();
-        let state_for_acme = state_for_init.clone();
         tokio::spawn(async move {
             let acme_contact_email = config::env::plain("ACME_CONTACT_EMAIL")
                 .or_else(|| config::env::plain("ACME_EMAIL"))
@@ -110,8 +109,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                     "admin@example.com".to_string()
                 });
 
-            let acme_manager =
-                acme::AcmeManager::new(state_for_acme, pool_for_acme.clone(), acme_contact_email);
+            let acme_manager = acme::AcmeManager::new(pool_for_acme.clone(), acme_contact_email);
 
             loop {
                 tokio::time::sleep(tokio::time::Duration::from_secs(3600)).await;

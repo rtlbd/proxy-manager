@@ -7,7 +7,6 @@ pub mod http {
     pub const NOT_FOUND: u16 = StatusCode::NOT_FOUND.as_u16();
     pub const INTERNAL_ERROR: u16 = StatusCode::INTERNAL_SERVER_ERROR.as_u16();
     pub const UNAUTHORIZED: u16 = StatusCode::UNAUTHORIZED.as_u16();
-    pub const CREATED: u16 = StatusCode::CREATED.as_u16();
     pub const PAYLOAD_TOO_LARGE: u16 = StatusCode::PAYLOAD_TOO_LARGE.as_u16();
 }
 
@@ -23,7 +22,8 @@ pub mod network {
 pub mod cert {
     pub const RSA_BITS: u32 = 2048;
     pub const VALIDITY_DAYS: u32 = 3650; // 10 years
-    pub const RENEWAL_THRESHOLD_DAYS: u64 = 30;
+    /// Seconds a loaded certificate is cached before being re-read from disk.
+    pub const CACHE_TTL_SECS: u64 = 300;
 }
 
 /// Timeouts (milliseconds/seconds)

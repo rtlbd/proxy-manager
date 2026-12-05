@@ -12,23 +12,53 @@ use std::collections::HashMap;
 use std::fs;
 use std::path::Path;
 use std::sync::Arc;
+use std::time::{Duration, Instant};
 use tokio::fs as tokio_fs;
+
+/// How long a cached certificate is served before it is re-read from disk.
+/// Renewed certificates are picked up within this time, without a restart.
+const CERT_CACHE_TTL: Duration = Duration::from_secs(constants::cert::CACHE_TTL_SECS);
 
 /// TLS manager that dynamically loads per-domain certificates.
 /// Selects the right certificate based on SNI (Server Name Indication).
 pub struct DynamicCertManager {
-    /// Certificate cache: domain -> (certificate PEM, key PEM)
-    cert_cache: Arc<RwLock<HashMap<String, CertKeyPair>>>,
+    /// Certificate cache: domain -> (certificate PEM, key PEM, load time)
+    cert_cache: Arc<RwLock<HashMap<String, CachedCert>>>,
     /// Certificate directory path
     cert_dir: String,
     /// Default certificate (used when there is no SNI or no matching certificate)
     default_cert: CertKeyPair,
+    /// How long a cached certificate is served before being re-read from disk
+    cache_ttl: Duration,
 }
 
-#[derive(Clone)]
+#[derive(Clone, PartialEq)]
 struct CertKeyPair {
     cert_pem: Vec<u8>,
     key_pem: Vec<u8>,
+}
+
+struct CachedCert {
+    pair: CertKeyPair,
+    loaded_at: Instant,
+}
+
+impl CachedCert {
+    fn new(pair: CertKeyPair) -> Self {
+        Self {
+            pair,
+            loaded_at: Instant::now(),
+        }
+    }
+
+    fn is_fresh(&self, ttl: Duration) -> bool {
+        self.loaded_at.elapsed() < ttl
+    }
+}
+
+/// Rejects names that could escape the certificate directory (SNI is client input).
+fn is_safe_cert_name(name: &str) -> bool {
+    !name.is_empty() && !name.contains(['/', '\\']) && !name.contains("..")
 }
 
 /// Checks that the default certificate exists and generates one if it does not.
@@ -107,6 +137,7 @@ impl DynamicCertManager {
             cert_cache: Arc::new(RwLock::new(HashMap::new())),
             cert_dir: cert_dir.to_string(),
             default_cert,
+            cache_ttl: CERT_CACHE_TTL,
         })
     }
 
@@ -141,7 +172,10 @@ impl DynamicCertManager {
                 if key_path.exists() {
                     match (fs::read(&path), fs::read(&key_path)) {
                         (Ok(cert_pem), Ok(key_pem)) => {
-                            cache.insert(domain.clone(), CertKeyPair { cert_pem, key_pem });
+                            cache.insert(
+                                domain.clone(),
+                                CachedCert::new(CertKeyPair { cert_pem, key_pem }),
+                            );
                             tracing::info!("🔐 Loaded certificate for: {}", domain);
                             count += 1;
                         }
@@ -160,75 +194,18 @@ impl DynamicCertManager {
         Ok(count)
     }
 
-    /// Gets a domain's certificate from the cache, or loads it from disk.
+    /// Gets a domain's certificate: exact match, then wildcard, then the default.
     async fn get_cert_for_domain(&self, domain: &str) -> CertKeyPair {
-        // 1. Look in the cache first
-        {
-            let cache = self.cert_cache.read();
-            if let Some(pair) = cache.get(domain) {
-                return pair.clone();
-            }
-        }
-
-        // 2. Try loading from disk
-        let cert_path = Path::new(&self.cert_dir).join(format!("{}.crt", domain));
-        let key_path = Path::new(&self.cert_dir).join(format!("{}.key", domain));
-
-        if tokio_fs::try_exists(&cert_path).await.unwrap_or(false)
-            && tokio_fs::try_exists(&key_path).await.unwrap_or(false)
-            && let (Ok(cert_pem), Ok(key_pem)) = (
-                tokio_fs::read(&cert_path).await,
-                tokio_fs::read(&key_path).await,
-            )
-        {
-            let pair = CertKeyPair {
-                cert_pem: cert_pem.clone(),
-                key_pem: key_pem.clone(),
-            };
-
-            // Store in the cache
-            {
-                let mut cache = self.cert_cache.write();
-                cache.insert(domain.to_string(), CertKeyPair { cert_pem, key_pem });
-            }
-
-            tracing::info!("🔐 Dynamically loaded certificate for: {}", domain);
+        if let Some(pair) = self.cached_or_load(domain).await {
             return pair;
         }
 
-        // 3. Look for a wildcard certificate (e.g. *.example.com)
-        if let Some(parent_domain) = domain.split_once('.').map(|(_, parent)| parent) {
+        // Look for a wildcard certificate (e.g. *.example.com)
+        if let Some((_, parent_domain)) = domain.split_once('.') {
             let wildcard = format!("*.{}", parent_domain);
-
-            {
-                let cache = self.cert_cache.read();
-                if let Some(pair) = cache.get(&wildcard) {
-                    return pair.clone();
-                }
-            }
-
-            let cert_path = Path::new(&self.cert_dir).join(format!("{}.crt", wildcard));
-            let key_path = Path::new(&self.cert_dir).join(format!("{}.key", wildcard));
-
-            if tokio_fs::try_exists(&cert_path).await.unwrap_or(false)
-                && tokio_fs::try_exists(&key_path).await.unwrap_or(false)
-                && let (Ok(cert_pem), Ok(key_pem)) = (
-                    tokio_fs::read(&cert_path).await,
-                    tokio_fs::read(&key_path).await,
-                )
-            {
-                let pair = CertKeyPair {
-                    cert_pem: cert_pem.clone(),
-                    key_pem: key_pem.clone(),
-                };
-
-                {
-                    let mut cache = self.cert_cache.write();
-                    cache.insert(wildcard.clone(), CertKeyPair { cert_pem, key_pem });
-                }
-
-                tracing::info!(
-                    "🔐 Loaded wildcard certificate for: {} -> {}",
+            if let Some(pair) = self.cached_or_load(&wildcard).await {
+                tracing::debug!(
+                    "🔐 Using wildcard certificate for: {} -> {}",
                     domain,
                     wildcard
                 );
@@ -236,24 +213,54 @@ impl DynamicCertManager {
             }
         }
 
-        // 4. Return the default certificate
         tracing::debug!("🔒 Using default certificate for: {}", domain);
         self.default_cert.clone()
     }
 
-    /// Invalidates the cached certificate for a domain.
-    /// Must be called after a certificate is renewed.
-    pub fn invalidate_cert(&self, domain: &str) {
-        let mut cache = self.cert_cache.write();
-        cache.remove(domain);
-        tracing::info!("🔄 Certificate cache invalidated for: {}", domain);
-    }
+    /// Returns the certificate stored under `name` (a domain or `*.domain`).
+    /// Cache entries older than [`CERT_CACHE_TTL`] are re-read from disk, so
+    /// renewed certificates are served and deleted ones stop being served.
+    async fn cached_or_load(&self, name: &str) -> Option<CertKeyPair> {
+        if !is_safe_cert_name(name) {
+            return None;
+        }
 
-    /// Clears the whole certificate cache.
-    pub fn clear_cache(&self) {
-        let mut cache = self.cert_cache.write();
-        cache.clear();
-        tracing::info!("🔄 All certificate cache cleared");
+        let previous = {
+            let cache = self.cert_cache.read();
+            match cache.get(name) {
+                Some(entry) if entry.is_fresh(self.cache_ttl) => return Some(entry.pair.clone()),
+                Some(entry) => Some(entry.pair.clone()),
+                None => None,
+            }
+        };
+
+        let cert_path = Path::new(&self.cert_dir).join(format!("{}.crt", name));
+        let key_path = Path::new(&self.cert_dir).join(format!("{}.key", name));
+
+        let (Ok(cert_pem), Ok(key_pem)) = (
+            tokio_fs::read(&cert_path).await,
+            tokio_fs::read(&key_path).await,
+        ) else {
+            if previous.is_some() {
+                self.cert_cache.write().remove(name);
+                tracing::info!("🗑️ Certificate files removed, no longer serving: {}", name);
+            }
+            return None;
+        };
+
+        let pair = CertKeyPair { cert_pem, key_pem };
+        match &previous {
+            None => tracing::info!("🔐 Dynamically loaded certificate for: {}", name),
+            Some(old) if *old != pair => {
+                tracing::info!("🔄 Reloaded updated certificate for: {}", name)
+            }
+            Some(_) => {}
+        }
+
+        self.cert_cache
+            .write()
+            .insert(name.to_string(), CachedCert::new(pair.clone()));
+        Some(pair)
     }
 }
 
@@ -303,10 +310,6 @@ impl SharedCertManager {
     pub fn new(manager: DynamicCertManager) -> Self {
         Self(Arc::new(manager))
     }
-
-    pub fn inner(&self) -> &Arc<DynamicCertManager> {
-        &self.0
-    }
 }
 
 impl Clone for SharedCertManager {
@@ -319,5 +322,104 @@ impl Clone for SharedCertManager {
 impl TlsAccept for SharedCertManager {
     async fn certificate_callback(&self, ssl: &mut SslRef) {
         self.0.certificate_callback(ssl).await
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn manager(dir: &Path, ttl: Duration) -> DynamicCertManager {
+        let certs = dir.join("certs");
+        fs::create_dir_all(&certs).unwrap();
+        let mut manager = DynamicCertManager::new(
+            certs.to_str().unwrap(),
+            dir.join("default.crt").to_str().unwrap(),
+            dir.join("default.key").to_str().unwrap(),
+        )
+        .unwrap();
+        manager.cache_ttl = ttl;
+        manager
+    }
+
+    fn write_cert(dir: &Path, name: &str, contents: &str) {
+        let certs = dir.join("certs");
+        fs::write(
+            certs.join(format!("{name}.crt")),
+            format!("{contents}-cert"),
+        )
+        .unwrap();
+        fs::write(certs.join(format!("{name}.key")), format!("{contents}-key")).unwrap();
+    }
+
+    #[tokio::test]
+    async fn serves_renewed_certificate_after_ttl() {
+        let dir = tempfile::tempdir().unwrap();
+        let manager = manager(dir.path(), Duration::ZERO);
+
+        write_cert(dir.path(), "example.com", "old");
+        assert_eq!(
+            manager.get_cert_for_domain("example.com").await.cert_pem,
+            b"old-cert"
+        );
+
+        write_cert(dir.path(), "example.com", "new");
+        assert_eq!(
+            manager.get_cert_for_domain("example.com").await.cert_pem,
+            b"new-cert"
+        );
+    }
+
+    #[tokio::test]
+    async fn keeps_cached_certificate_within_ttl() {
+        let dir = tempfile::tempdir().unwrap();
+        let manager = manager(dir.path(), Duration::from_secs(3600));
+
+        write_cert(dir.path(), "example.com", "old");
+        manager.get_cert_for_domain("example.com").await;
+
+        write_cert(dir.path(), "example.com", "new");
+        assert_eq!(
+            manager.get_cert_for_domain("example.com").await.cert_pem,
+            b"old-cert"
+        );
+    }
+
+    #[tokio::test]
+    async fn stops_serving_deleted_certificate() {
+        let dir = tempfile::tempdir().unwrap();
+        let manager = manager(dir.path(), Duration::ZERO);
+
+        write_cert(dir.path(), "example.com", "old");
+        manager.get_cert_for_domain("example.com").await;
+
+        fs::remove_file(dir.path().join("certs/example.com.crt")).unwrap();
+        let pair = manager.get_cert_for_domain("example.com").await;
+        assert!(pair == manager.default_cert);
+    }
+
+    #[tokio::test]
+    async fn falls_back_to_wildcard_certificate() {
+        let dir = tempfile::tempdir().unwrap();
+        let manager = manager(dir.path(), Duration::ZERO);
+
+        write_cert(dir.path(), "*.example.com", "wild");
+        assert_eq!(
+            manager
+                .get_cert_for_domain("api.example.com")
+                .await
+                .cert_pem,
+            b"wild-cert"
+        );
+    }
+
+    #[test]
+    fn rejects_unsafe_sni_names() {
+        assert!(is_safe_cert_name("example.com"));
+        assert!(is_safe_cert_name("*.example.com"));
+        assert!(!is_safe_cert_name(""));
+        assert!(!is_safe_cert_name("../../etc/passwd"));
+        assert!(!is_safe_cert_name("a/b"));
+        assert!(!is_safe_cert_name("a\\b"));
     }
 }

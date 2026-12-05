@@ -2,7 +2,7 @@ import { useState } from "react";
 import { RefreshCw, Plus, Trash2, User, Globe, Shield, X } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import { useAccessLists, useAddAccessList, useDeleteAccessList, useAddClient, useRemoveClient, useAddIp, useRemoveIp } from "@/hooks/useAccessLists";
-import { useAuth } from "@/App";
+import { useAuth } from "@/hooks/useAuth";
 import type { AccessList } from "@/hooks/useAccessLists";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -242,7 +242,7 @@ export function AccessListsTab() {
                            </div>
                            <div className="grid gap-1 w-[96px] shrink-0">
                                <Label className="text-xs">{t('access.action')}</Label>
-                               <Select value={newIpAction} onValueChange={v => setNewIpAction(v as any)}>
+                               <Select value={newIpAction} onValueChange={v => setNewIpAction(v as "allow" | "deny")}>
                                    <SelectTrigger className="h-10"><SelectValue/></SelectTrigger>
                                    <SelectContent>
                                        <SelectItem value="allow">{t('access.allow')}</SelectItem>

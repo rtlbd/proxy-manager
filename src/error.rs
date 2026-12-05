@@ -23,12 +23,6 @@ pub enum AppError {
     #[error("Resource not found: {0}")]
     NotFound(String),
 
-    #[error("Proxy error: {0}")]
-    Proxy(String),
-
-    #[error("Lock error: {0}")]
-    Lock(String),
-
     #[error("Forbidden: {0}")]
     Forbidden(String),
 
@@ -50,8 +44,6 @@ impl IntoResponse for AppError {
             AppError::Io(_) => (StatusCode::INTERNAL_SERVER_ERROR, "IO_ERROR"),
             AppError::Config(_) => (StatusCode::INTERNAL_SERVER_ERROR, "CONFIG_ERROR"),
             AppError::NotFound(_) => (StatusCode::NOT_FOUND, "NOT_FOUND"),
-            AppError::Proxy(_) => (StatusCode::BAD_GATEWAY, "PROXY_ERROR"),
-            AppError::Lock(_) => (StatusCode::INTERNAL_SERVER_ERROR, "LOCK_ERROR"),
             AppError::Forbidden(_) => (StatusCode::FORBIDDEN, "FORBIDDEN"),
             AppError::BadRequest(_) => (StatusCode::BAD_REQUEST, "BAD_REQUEST"),
         };

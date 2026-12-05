@@ -2,7 +2,7 @@ import { useState } from "react";
 import { RefreshCw, Plus, Trash2 } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import { useStreams, useAddStream, useDeleteStream } from "@/hooks/useHosts";
-import { useAuth } from "@/App";
+import { useAuth } from "@/hooks/useAuth";
 import type { Stream } from "@/hooks/useHosts";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -76,7 +76,7 @@ export function StreamsTab() {
                       </div>
                       <div className="grid gap-2">
                          <Label>{t('streams.protocol')}</Label>
-                         <Select value={newStream.protocol} onValueChange={v => setNewStream({...newStream, protocol: v as any})}>
+                         <Select value={newStream.protocol} onValueChange={v => setNewStream({...newStream, protocol: v as Stream["protocol"]})}>
                            <SelectTrigger><SelectValue /></SelectTrigger>
                            <SelectContent>
                              <SelectItem value="tcp">TCP</SelectItem>

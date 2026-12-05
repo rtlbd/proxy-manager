@@ -11,6 +11,8 @@ export interface RealtimeStats {
 
 export interface HistoryStat {
   timestamp: number;
+  /** Formatted local time, added for the chart. */
+  time: string;
   total_requests: number;
   total_bytes: number;
   status_2xx: number;
@@ -30,8 +32,8 @@ export function useHistoryStats() {
   return useQuery<HistoryStat[]>({
     queryKey: ["stats", "history"],
     queryFn: async () => {
-      const data = await api.request("/stats/history?hours=24");
-      return data.map((d: any) => ({
+      const data: Omit<HistoryStat, "time">[] = await api.request("/stats/history?hours=24");
+      return data.map((d) => ({
         ...d,
         time: new Date(d.timestamp * 1000).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
       }));

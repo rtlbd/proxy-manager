@@ -1,0 +1,51 @@
+name: Security audit
+
+# Checks dependencies against the RustSec and GitHub advisory databases.
+# Runs when dependencies change and weekly, since new advisories appear
+# for code that has not changed.
+on:
+  push:
+    branches: [ "main" ]
+    paths:
+      - 'Cargo.lock'
+      - 'deny.toml'
+      - 'web/package-lock.json'
+      - '.github/workflows/security.yml'
+  pull_request:
+    paths:
+      - 'Cargo.lock'
+      - 'deny.toml'
+      - 'web/package-lock.json'
+      - '.github/workflows/security.yml'
+  schedule:
+    - cron: '17 4 * * 1'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  rust:
+    name: Rust advisories (cargo-deny)
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v5
+      - uses: EmbarkStudios/cargo-deny-action@v2
+        with:
+          command: check advisories
+
+  web:
+    name: npm advisories (production dependencies)
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    defaults:
+      run:
+        working-directory: web
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 24
+      - name: npm audit
+        run: npm audit --omit=dev --audit-level=high

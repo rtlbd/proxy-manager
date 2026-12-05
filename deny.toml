@@ -1,0 +1,9 @@
+# cargo-deny configuration (used by .github/workflows/security.yml).
+# Run locally with: cargo deny check advisories
+
+[advisories]
+ignore = [
+    # chrono is marked unmaintained (no known vulnerability). It is required by
+    # pingora itself, so it cannot be dropped until pingora moves off it.
+    { id = "RUSTSEC-2026-0543", reason = "unmaintained, no vulnerability; required by pingora" },
+]

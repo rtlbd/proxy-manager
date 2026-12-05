@@ -1,50 +1,164 @@
-name: Fast CI
+name: CI
 
 on:
   push:
-    branches-ignore: [ "master", "main" ]
-    paths:
-      - 'src/**'
-      - 'Cargo.toml'
-      - 'Cargo.lock'
-      - '.github/workflows/ci.yml'
+    branches: [ "main" ]
   pull_request:
-    branches-ignore: [ "master", "main" ]
-    paths:
-      - 'src/**'
-      - 'Cargo.toml'
-      - 'Cargo.lock'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+# A new push to the same branch or PR cancels the run still in progress.
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
 
 env:
   CARGO_TERM_COLOR: always
 
 jobs:
-  check:
-    name: Quick Check & Test
+  rust:
+    name: Rust (fmt, clippy, test)
     runs-on: ubuntu-latest
-
+    timeout-minutes: 45
     steps:
-    - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
 
-    - name: Install Rust
-      uses: dtolnay/rust-toolchain@stable
-      with:
-        components: clippy, rustfmt
+      - name: Install Rust
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          components: clippy, rustfmt
 
-    - name: Install dependencies
-      run: |
-        sudo apt-get update
-        sudo apt-get install -y cmake clang pkg-config libssl-dev
+      - name: Install system packages
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y cmake clang pkg-config libssl-dev
 
-    # 🔥 Magic Cache: Speeds up builds by 5-10x
-    - name: Rust Cache
-      uses: Swatinem/rust-cache@v2
+      - uses: Swatinem/rust-cache@v2
 
-    - name: Check Formatting
-      run: cargo fmt -- --check
+      - name: Formatting
+        run: cargo fmt --all -- --check
 
-    - name: Check Code (Clippy)
-      run: cargo clippy --all-targets
+      - name: Clippy (warnings are errors)
+        run: cargo clippy --all-targets --locked -- -D warnings
 
-    - name: Run Tests
-      run: cargo test
+      - name: Tests
+        run: cargo test --locked
+
+  msrv:
+    name: Rust 1.100 (minimum supported version)
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v5
+
+      - name: Install Rust 1.100
+        uses: dtolnay/rust-toolchain@master
+        with:
+          toolchain: "1.100"
+
+      - name: Install system packages
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y cmake clang pkg-config libssl-dev
+
+      - uses: Swatinem/rust-cache@v2
+
+      - name: Build
+        run: cargo check --all-targets --locked
+
+  web:
+    name: Web UI (lint, type-check, build)
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: web
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+
+      - name: Install
+        run: npm ci
+
+      - name: Lint
+        run: npm run lint
+
+      - name: Type-check and build
+        run: npm run build
+
+  docker:
+    name: Docker image (build + smoke test)
+    # main is published by docker-image.yml; its PRs were already tested here.
+    if: github.event_name != 'push'
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: docker/setup-buildx-action@v3
+
+      # amd64 only: the multi-arch build and push happen in docker-image.yml.
+      - name: Build
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          platforms: linux/amd64
+          load: true
+          push: false
+          tags: proxy-manager:ci
+          cache-from: type=gha,scope=ci-amd64
+          cache-to: type=gha,scope=ci-amd64,mode=max
+
+      - name: Start container
+        run: |
+          docker run -d --name pm \
+            -p 2030:2030 -p 8080:8080 \
+            -e PROXY_MANAGER_ADMIN_USERNAME=ci-admin \
+            -e PROXY_MANAGER_ADMIN_PASSWORD=ci-password \
+            -e JWT_SECRET=ci-secret \
+            proxy-manager:ci
+
+      - name: Wait until healthy
+        run: |
+          for i in $(seq 1 60); do
+            status=$(docker inspect -f '{{.State.Health.Status}}' pm)
+            echo "health: $status"
+            [ "$status" = healthy ] && exit 0
+            [ "$(docker inspect -f '{{.State.Running}}' pm)" = true ] || break
+            sleep 2
+          done
+          docker logs pm
+          exit 1
+
+      - name: Smoke test
+        run: |
+          set -euo pipefail
+          # Dashboard is served
+          curl -fsS http://127.0.0.1:2030/ | grep -q '<div id="root">'
+          # Admin from the environment can log in, the default cannot
+          token=$(curl -fsS -H 'Content-Type: application/json' \
+            -d '{"username":"ci-admin","password":"ci-password"}' \
+            http://127.0.0.1:2030/api/login | jq -r .token)
+          test -n "$token" && test "$token" != null
+          code=$(curl -s -o /dev/null -w '%{http_code}' -H 'Content-Type: application/json' \
+            -d '{"username":"admin","password":"changeme"}' http://127.0.0.1:2030/api/login)
+          test "$code" = 401
+          # Authenticated API works
+          curl -fsS -H "Authorization: Bearer $token" http://127.0.0.1:2030/api/hosts > /dev/null
+          # Proxy port answers (unknown host -> 404)
+          code=$(curl -s -o /dev/null -w '%{http_code}' -H 'Host: unknown.example' http://127.0.0.1:8080/)
+          test "$code" = 404
+          # Bundled tools are present
+          docker exec pm certbot --version
+          docker exec pm certbot plugins 2>/dev/null | grep -q dns-cloudflare
+
+      - name: Container logs
+        if: always()
+        run: docker logs pm 2>&1 | tail -100

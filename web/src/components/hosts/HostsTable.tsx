@@ -1,3 +1,4 @@
+import { useState } from "react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
@@ -17,7 +18,7 @@ interface HostsTableProps {
 
 export function HostsTable({ hosts, certs, canManageHosts, onEdit, onIssueCert, onDelete }: HostsTableProps) {
   const { t } = useTranslation();
-  const now = Math.floor(Date.now() / 1000);
+  const [now] = useState(() => Math.floor(Date.now() / 1000));
 
   return (
     <Table>

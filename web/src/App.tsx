@@ -1,4 +1,4 @@
-import { useState, useEffect, createContext, useContext } from "react";
+import { useState, useEffect } from "react";
 import { Toaster, toast } from "sonner";
 import { useTranslation } from "react-i18next";
 import {
@@ -29,27 +29,11 @@ import { CertificatesTab } from "@/components/dns/CertificatesTab";
 import { LanguageSwitcher } from "@/components/layout/LanguageSwitcher";
 import { ModeToggle } from "@/components/mode-toggle";
 import { UserNav } from "@/components/layout/UserNav";
-import { useCurrentUser, type User } from "@/hooks/useUsers";
+import { useCurrentUser } from "@/hooks/useUsers";
+import { AuthContext } from "@/hooks/useAuth";
 import { api } from "@/lib/api";
 import { cn } from "@/lib/utils";
 import appLogo from '@/assets/logo.svg';
-
-// Permission context
-interface AuthContextType {
-  user: User | null | undefined;
-  isAdmin: boolean;
-  canManageHosts: boolean;
-  isLoading: boolean;
-}
-
-const AuthContext = createContext<AuthContextType>({
-  user: null,
-  isAdmin: false,
-  canManageHosts: false,
-  isLoading: true,
-});
-
-export const useAuth = () => useContext(AuthContext);
 
 const queryClient = new QueryClient({
   defaultOptions: {

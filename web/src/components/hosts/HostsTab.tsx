@@ -3,7 +3,7 @@ import { RefreshCw } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import { useHosts, useDeleteHost } from "@/hooks/useHosts";
 import { useCertificates } from "@/hooks/useCertificates";
-import { useAuth } from "@/App";
+import { useAuth } from "@/hooks/useAuth";
 import type { Host } from "@/hooks/useHosts";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
